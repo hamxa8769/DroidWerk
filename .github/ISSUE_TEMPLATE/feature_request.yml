@@ -1,0 +1,20 @@
+name: Feature request
+description: Suggest a documented, owner-authorised capability
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Requests for FRP/lock bypass, credential extraction or IMEI changes are out of scope (see docs/SAFETY.md) and will be closed.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What are you trying to repair or diagnose?
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Manufacturer documentation
+      description: Link the official documentation for the workflow.

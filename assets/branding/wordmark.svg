@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 200" width="760" height="200">
+  <title>DroidWerk wordmark</title>
+  <defs>
+    <linearGradient id="nut" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1F2937"/>
+      <stop offset="1" stop-color="#0B0F14"/>
+    </linearGradient>
+  </defs>
+  <rect width="760" height="200" rx="24" fill="#0B0F14"/>
+  <g transform="translate(24,12) scale(0.6875)">
+    <polygon points="128,8 231.9,68 231.9,188 128,248 24.1,188 24.1,68"
+             fill="url(#nut)" stroke="#92400E" stroke-width="2" stroke-linejoin="round"/>
+    <polygon points="128,30 212.9,79 212.9,177 128,226 43.1,177 43.1,79" fill="url(#core)"/>
+    <rect x="94" y="60" width="68" height="136" rx="13" fill="none" stroke="#F8FAFC" stroke-width="8"/>
+    <line x1="118" y1="75" x2="138" y2="75" stroke="#F8FAFC" stroke-width="5" stroke-linecap="round"/>
+    <circle cx="128" cy="181" r="4.5" fill="#F8FAFC"/>
+    <polyline points="100,130 112,130 119,110 129,152 137,120 143,130 156,130"
+              fill="none" stroke="#F59E0B" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="226" y="112" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="78" font-weight="700"
+        letter-spacing="-1"><tspan fill="#F8FAFC">Droid</tspan><tspan fill="#F59E0B">Werk</tspan></text>
+  <text x="230" y="152" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="22" font-weight="500"
+        letter-spacing="5" fill="#9CA3AF">ANDROID SERVICE SUITE</text>
+</svg>

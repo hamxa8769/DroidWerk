@@ -1,0 +1,1 @@
+"""Manufacturer and chipset plugins."""

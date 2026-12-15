@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <title>DroidWerk logo</title>
+  <defs>
+    <linearGradient id="nut" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#FBBF24"/>
+      <stop offset="1" stop-color="#D97706"/>
+    </linearGradient>
+    <linearGradient id="core" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1F2937"/>
+      <stop offset="1" stop-color="#0B0F14"/>
+    </linearGradient>
+  </defs>
+  <!-- Outer hex nut: the "Werk" (workshop) -->
+  <polygon points="128,8 231.9,68 231.9,188 128,248 24.1,188 24.1,68"
+           fill="url(#nut)" stroke="#92400E" stroke-width="2" stroke-linejoin="round"/>
+  <!-- Inner core -->
+  <polygon points="128,30 212.9,79 212.9,177 128,226 43.1,177 43.1,79"
+           fill="url(#core)" stroke-linejoin="round"/>
+  <!-- Handset -->
+  <rect x="94" y="60" width="68" height="136" rx="13" fill="none" stroke="#F8FAFC" stroke-width="8"/>
+  <line x1="118" y1="75" x2="138" y2="75" stroke="#F8FAFC" stroke-width="5" stroke-linecap="round"/>
+  <circle cx="128" cy="181" r="4.5" fill="#F8FAFC"/>
+  <!-- Diagnostic pulse -->
+  <polyline points="100,130 112,130 119,110 129,152 137,120 143,130 156,130"
+            fill="none" stroke="#F59E0B" stroke-width="6.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

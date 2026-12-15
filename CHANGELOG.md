@@ -1,0 +1,22 @@
+# Changelog
+
+All notable changes are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-16
+
+### Added
+- Phase 1 foundation: project structure, tooling, CI.
+- DroidWerk brand identity (logo, wordmark, palette, ICO/PNG exports).
+- PySide6 main window with dark workshop-console theme, live device hero, console and nine-section navigation.
+- Windows Plug and Play USB discovery with Android vendor, mode and driver-state hints.
+- Connection monitor that tolerates transient scan failures.
+- SQLite schema v1 with migrations and repositories for devices, firmware, operations, diagnostics, plugins and settings.
+- Structured JSON-lines logging with automatic serial and IMEI redaction.
+- Repair history, settings persistence, dry-run safety mode (locked on).
+- `DevicePlugin` interface for Phase 5 plugins.
+- `--demo` mode with clearly labelled simulated devices.
+- Test suite: 76 tests (mock devices, database failures, offscreen UI).

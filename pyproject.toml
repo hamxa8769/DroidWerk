@@ -1,0 +1,54 @@
+[project]
+name = "droidwerk"
+version = "0.1.0"
+description = "DroidWerk: a modular, owner-authorized Android servicing and diagnostics suite for Windows."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "DroidWerk contributors" }]
+keywords = ["android", "adb", "fastboot", "firmware", "diagnostics", "pyside6", "desktop"]
+classifiers = [
+    "Development Status :: 2 - Pre-Alpha",
+    "Environment :: Win32 (MS Windows)",
+    "Environment :: X11 Applications :: Qt",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: Microsoft :: Windows",
+    "Programming Language :: Python :: 3.11",
+    "Topic :: System :: Hardware",
+]
+dependencies = ["PySide6>=6.6,<7"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10"]
+
+[project.scripts]
+droidwerk = "main:main"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = [
+    "ui: tests that construct Qt widgets (run offscreen)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = [".venv"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF"]
+ignore = ["N802"]  # Qt overrides use camelCase (e.g. paintEvent)
+
+[tool.mypy]
+python_version = "3.11"
+packages = ["app", "plugins"]
+ignore_missing_imports = true
+warn_unused_ignores = true
+warn_redundant_casts = true
+check_untyped_defs = true
+
+[tool.coverage.run]
+source = ["app", "plugins"]
+omit = ["app/ui/*"]

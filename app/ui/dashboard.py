@@ -1,0 +1,204 @@
+"""Dashboard: live device hero, workspace stats and recent sightings."""
+
+from __future__ import annotations
+
+from PySide6.QtWidgets import (
+    QAbstractItemView,
+    QFrame,
+    QGridLayout,
+    QHBoxLayout,
+    QHeaderView,
+    QLabel,
+    QTableWidget,
+    QTableWidgetItem,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app.communication.usb_vendors import VendorKind
+from app.core.application import AppContext
+from app.core.device_manager import RefreshOutcome
+from app.database.database import DatabaseError
+from app.ui.theme import PALETTE
+from app.ui.widgets import Badge, PageHeader, PulseIndicator, StatCard, apply_glow, caps_label
+
+
+class DeviceHero(QFrame):
+    """Large status panel for the primary connected device."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setObjectName("HeroCard")
+        self.setMinimumHeight(176)
+        layout = QHBoxLayout(self)
+        layout.setContentsMargins(26, 20, 26, 20)
+        layout.setSpacing(26)
+
+        self.pulse = PulseIndicator(136)
+        layout.addWidget(self.pulse)
+
+        texts = QVBoxLayout()
+        texts.setSpacing(6)
+        texts.addStretch(1)
+        texts.addWidget(caps_label("Primary device", "PageEyebrow", 3))
+        self.title = QLabel("Scanning USB bus…")
+        self.title.setObjectName("HeroTitle")
+        self.title.setWordWrap(True)
+        texts.addWidget(self.title)
+        self.meta = QLabel("Waiting for the first scan")
+        self.meta.setObjectName("HeroMeta")
+        texts.addWidget(self.meta)
+        chips = QHBoxLayout()
+        chips.setSpacing(8)
+        self.state_chip = Badge("SCANNING", "info")
+        self.mode_chip = Badge("MODE · —", "muted")
+        self.driver_chip = Badge("DRIVER · —", "muted")
+        for chip in (self.state_chip, self.mode_chip, self.driver_chip):
+            chips.addWidget(chip)
+        chips.addStretch(1)
+        texts.addSpacing(4)
+        texts.addLayout(chips)
+        texts.addStretch(1)
+        layout.addLayout(texts, 1)
+
+        self.pulse.set_state("scanning")
+        apply_glow(self, PALETTE["accent"], radius=48, alpha=0.18)
+
+
+class DashboardPage(QWidget):
+    """Overview of the connected device, workspace counts and recent activity."""
+
+    def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._ctx = ctx
+        layout = QVBoxLayout(self)
+        layout.setContentsMargins(32, 28, 32, 28)
+        layout.setSpacing(18)
+
+        header = PageHeader(
+            "Dashboard",
+            "Live overview of the USB bus, your workspace and safety state.",
+            eyebrow="Workshop console",
+        )
+        self.mode_badge = Badge()
+        header.action_row.addWidget(self.mode_badge)
+        layout.addWidget(header)
+
+        self.hero = DeviceHero()
+        layout.addWidget(self.hero)
+
+        grid = QGridLayout()
+        grid.setSpacing(14)
+        signal = PALETTE["signal"]
+        self.cards = {
+            "manufacturer": StatCard("Manufacturer", "—", "USB vendor ID · hint", "device"),
+            "model": StatCard("Model", "Needs ADB", "Confirmed ID · Phase 2", "device", signal),
+            "chipset": StatCard("Chipset", "—", "USB vendor ID · hint", "tools"),
+            "android": StatCard(
+                "Android version", "Needs ADB", "Read over ADB · Phase 2", "shield", signal
+            ),
+            "usb": StatCard("USB bus", "—", "", "usb"),
+            "firmware": StatCard("Firmware library", "—", "Firmware manager · Phase 3", "firmware"),
+            "operations": StatCard("Operations", "—", "Device operations · Phase 4", "flash"),
+            "diagnostics": StatCard(
+                "Diagnostics", "Not run", "Diagnostics · Phase 4", "diagnostics", signal
+            ),
+        }
+        for index, card in enumerate(self.cards.values()):
+            grid.addWidget(card, index // 4, index % 4)
+        layout.addLayout(grid)
+
+        layout.addWidget(caps_label("Recent device sightings"))
+        self.recent = QTableWidget(0, 4)
+        self.recent.setHorizontalHeaderLabels(["DETECTED (UTC)", "MANUFACTURER", "CHIPSET", "MODE"])
+        self.recent.verticalHeader().setVisible(False)
+        self.recent.setShowGrid(False)
+        self.recent.setAlternatingRowColors(True)
+        self.recent.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+        self.recent.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.recent.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
+        self.recent.setMinimumHeight(150)
+        layout.addWidget(self.recent, 1)
+
+        self.refresh_storage()
+        self.refresh_safety()
+
+    def refresh_safety(self) -> None:
+        """Show the dry-run state in the header."""
+        if self._ctx.settings.dry_run:
+            self.mode_badge.update_badge("●  DRY-RUN · SAFE", "success")
+        else:
+            self.mode_badge.update_badge("●  LIVE MODE", "warning")
+
+    def refresh_storage(self) -> None:
+        """Reload counts and the sightings table from the database."""
+        try:
+            firmware = self._ctx.firmware.count()
+            operations = self._ctx.operations.recent(5)
+            sightings = self._ctx.devices.recent(8)
+        except DatabaseError as exc:
+            self.cards["firmware"].set_value("Unavailable", f"Database error: {exc}")
+            return
+        self.cards["firmware"].set_value(f"{firmware} package{'s' if firmware != 1 else ''}")
+        self.cards["operations"].set_value(
+            f"{len(operations)} recorded" if operations else "None yet"
+        )
+        self.recent.setRowCount(len(sightings))
+        for row, s in enumerate(sightings):
+            values = [
+                s.detected_at.replace("T", "  ")[:20],
+                s.manufacturer or "—",
+                s.chipset or "—",
+                s.connection_mode,
+            ]
+            for col, value in enumerate(values):
+                self.recent.setItem(row, col, QTableWidgetItem(value))
+
+    def update_scan(self, outcome: RefreshOutcome) -> None:
+        """Reflect a new USB scan in the hero and cards."""
+        scan = outcome.scan
+        hero = self.hero
+        usb = self.cards["usb"]
+        if not scan.success:
+            hero.pulse.set_state("error")
+            hero.title.setText("USB discovery unavailable")
+            hero.meta.setText(scan.error or "Unknown error")
+            hero.state_chip.update_badge("SCAN FAILED", "danger")
+            hero.mode_chip.update_badge("MODE · —", "muted")
+            hero.driver_chip.update_badge("DRIVER · —", "muted")
+            usb.set_value("Error", scan.error or "")
+            return
+
+        android = scan.android_devices
+        usb.set_value(
+            f"{len(scan.devices)} device{'s' if len(scan.devices) != 1 else ''}",
+            f"{len(android)} Android candidate(s) · {scan.backend}",
+        )
+        if not android:
+            hero.pulse.set_state("idle")
+            hero.title.setText("No Android device connected")
+            hero.meta.setText("Connect a phone with a data cable and unlock it")
+            hero.state_chip.update_badge("STANDBY", "muted")
+            hero.mode_chip.update_badge("MODE · —", "muted")
+            hero.driver_chip.update_badge("DRIVER · —", "muted")
+            self.cards["manufacturer"].set_value("—")
+            self.cards["chipset"].set_value("—")
+        else:
+            first = android[0]
+            vendor = first.vendor
+            extra = f"   +{len(android) - 1} more" if len(android) > 1 else ""
+            hero.pulse.set_state("connected")
+            hero.title.setText(first.name)
+            hero.meta.setText(f"VID:PID {first.vid_pid}{extra}")
+            hero.state_chip.update_badge("CONNECTED", "success")
+            hero.mode_chip.update_badge(f"MODE · {first.mode_hint.value.upper()} (HINT)", "info")
+            driver_ok = first.driver_state == "OK"
+            hero.driver_chip.update_badge(
+                f"DRIVER · {first.driver_state.upper()}", "success" if driver_ok else "warning"
+            )
+            oem = vendor.name if vendor and vendor.kind is VendorKind.OEM else "Unknown"
+            chip = vendor.name if vendor and vendor.kind is VendorKind.CHIPSET else "Unknown"
+            self.cards["manufacturer"].set_value(oem)
+            self.cards["chipset"].set_value(chip)
+        if outcome.recorded:
+            self.refresh_storage()

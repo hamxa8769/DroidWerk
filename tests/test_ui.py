@@ -1,0 +1,97 @@
+"""Offscreen smoke tests for the main window and pages."""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from pathlib import Path
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from app.communication.usb_manager import MockUsbBackend, UsbBackendError
+from app.core.application import AppContext, build_context
+from app.ui.main_window import NAVIGATION, MainWindow
+from app.ui.theme import stylesheet
+from app.ui.widgets import Badge, PulseIndicator
+
+pytestmark = pytest.mark.ui
+
+
+@pytest.fixture(scope="module")
+def qapp() -> QApplication:
+    app = QApplication.instance() or QApplication([])
+    app.setStyleSheet(stylesheet())
+    return app  # type: ignore[return-value]
+
+
+def _ctx(tmp_path: Path, backend: MockUsbBackend) -> AppContext:
+    return build_context(
+        tmp_path, usb_backend=backend, database_path=":memory:", console_logging=False
+    )
+
+
+@pytest.fixture
+def window(qapp, tmp_path, device_factory) -> Iterator[MainWindow]:  # type: ignore[no-untyped-def]
+    ctx = _ctx(tmp_path, MockUsbBackend([device_factory()]))
+    win = MainWindow(ctx)
+    yield win
+    win.close()
+    ctx.shutdown()
+
+
+def test_every_navigation_entry_has_a_page(window: MainWindow) -> None:
+    for key, *_ in NAVIGATION:
+        window.show_page(key)
+        assert window.current_page_key() == key
+
+
+def test_refresh_populates_dashboard_and_device_table(window: MainWindow) -> None:
+    outcome = window._ctx.device_manager.refresh()
+    window._on_refresh_finished(outcome)
+    assert window.device_panel.table.rowCount() == 1
+    assert window.dashboard.hero.pulse.state == "connected"
+    assert window.dashboard.cards["manufacturer"].value_text() == "Samsung"
+    assert window.dashboard.cards["model"].value_text() == "Needs ADB"
+
+
+def test_failed_scan_is_shown_as_error(qapp, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    ctx = _ctx(tmp_path, MockUsbBackend(UsbBackendError("PowerShell was not found")))
+    win = MainWindow(ctx)
+    win._on_refresh_finished(ctx.device_manager.refresh())
+    assert win.dashboard.hero.pulse.state == "error"
+    assert win.device_panel.status_badge.tone() == "danger"
+    assert "PowerShell was not found" in win.device_panel.empty_label.text()
+    win.close()
+    ctx.shutdown()
+
+
+def test_android_filter(window: MainWindow, device_factory) -> None:  # type: ignore[no-untyped-def]
+    mouse = device_factory(vid="046D", pid="C52B", instance="6&M&0&1", name="Mouse")
+    window._ctx.monitor._usb._backend.queue([device_factory(), mouse])  # type: ignore[attr-defined]
+    window._ctx.device_manager.refresh()
+    window._on_refresh_finished(window._ctx.device_manager.refresh())
+    assert window.device_panel.table.rowCount() == 1
+    window.device_panel.android_only.setChecked(False)
+    assert window.device_panel.table.rowCount() == 2
+
+
+def test_settings_save_updates_timer(window: MainWindow) -> None:
+    panel = window.settings_panel
+    panel.poll.setValue(7)
+    panel.auto_refresh.setChecked(False)
+    panel.save()
+    assert window._timer.interval() == 7000
+    assert not window._timer.isActive()
+    assert panel.status.text() == "Saved."
+
+
+def test_dry_run_is_locked_on(window: MainWindow) -> None:
+    assert window.settings_panel.dry_run.isChecked()
+    assert not window.settings_panel.dry_run.isEnabled()
+
+
+def test_widgets_validate_inputs(qapp) -> None:  # type: ignore[no-untyped-def]
+    with pytest.raises(ValueError):
+        Badge("x", "rainbow")
+    with pytest.raises(ValueError):
+        PulseIndicator().set_state("dancing")

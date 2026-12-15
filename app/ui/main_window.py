@@ -1,0 +1,373 @@
+"""Main window: sidebar navigation, top bar, page stack, live console and status bar."""
+
+from __future__ import annotations
+
+from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer
+from PySide6.QtGui import QCloseEvent, QColor, QIcon, QTextCharFormat
+from PySide6.QtSvgWidgets import QSvgWidget
+from PySide6.QtWidgets import (
+    QFrame,
+    QHBoxLayout,
+    QLabel,
+    QListWidget,
+    QListWidgetItem,
+    QMainWindow,
+    QPlainTextEdit,
+    QPushButton,
+    QScrollArea,
+    QSplitter,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from app import APP_NAME, APP_TAGLINE, __version__
+from app.core.application import AppContext
+from app.core.device_manager import RefreshOutcome
+from app.core.logging_config import attach_handler, get_logger
+from app.ui.dashboard import DashboardPage
+from app.ui.device_panel import DevicePanel
+from app.ui.diagnostics_panel import build_diagnostics_panel
+from app.ui.firmware_panel import build_firmware_panel
+from app.ui.history_panel import HistoryPanel
+from app.ui.recovery_panel import build_recovery_panel
+from app.ui.settings_panel import SettingsPanel
+from app.ui.theme import PALETTE, nav_icon
+from app.ui.widgets import Badge, GridCanvas, PlannedPage, caps_label
+from app.ui.workers import BackgroundRunner, QtLogHandler
+
+log = get_logger("ui")
+
+LEVEL_COLORS = {
+    "DEBUG": PALETTE["text_dim"],
+    "INFO": "#C9D4E0",
+    "WARNING": PALETTE["warning"],
+    "ERROR": PALETTE["danger"],
+    "CRITICAL": PALETTE["danger"],
+}
+
+# (key, label, glyph, section)
+NAVIGATION = (
+    ("dashboard", "Dashboard", "dashboard", "Overview"),
+    ("devices", "Device Manager", "device", "Overview"),
+    ("firmware", "Firmware Manager", "firmware", "Service"),
+    ("recovery", "Flash & Recovery", "flash", "Service"),
+    ("diagnostics", "Diagnostics", "diagnostics", "Service"),
+    ("tools", "Manufacturer Tools", "tools", "Service"),
+    ("history", "Repair History", "history", "Records"),
+    ("plugins", "Plugin Manager", "plugins", "System"),
+    ("settings", "Settings", "settings", "System"),
+)
+
+
+def _scrollable(page: QWidget) -> QScrollArea:
+    area = QScrollArea()
+    area.setWidget(page)
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.viewport().setAutoFillBackground(False)
+    page.setAutoFillBackground(False)
+    return area
+
+
+class MainWindow(QMainWindow):
+    """Top-level window. Owns the USB polling timer and routes results to pages."""
+
+    def __init__(
+        self, ctx: AppContext, icon_path: str | None = None, parent: QWidget | None = None
+    ) -> None:
+        super().__init__(parent)
+        self._ctx = ctx
+        self._logo_path = str(ctx.paths.assets_dir / "branding" / "logo.svg")
+        self.setWindowTitle(f"{APP_NAME} · {APP_TAGLINE}")
+        if icon_path:
+            self.setWindowIcon(QIcon(icon_path))
+        self.resize(1360, 860)
+        self.setMinimumSize(1080, 700)
+
+        self._runner = BackgroundRunner(self)
+        self._runner.finished.connect(self._on_refresh_finished)
+        self._runner.failed.connect(self._on_refresh_failed)
+
+        root = QWidget()
+        root.setObjectName("Root")
+        root_layout = QHBoxLayout(root)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(0)
+        root_layout.addWidget(self._build_sidebar())
+
+        right = QWidget()
+        right_layout = QVBoxLayout(right)
+        right_layout.setContentsMargins(0, 0, 0, 0)
+        right_layout.setSpacing(0)
+        right_layout.addWidget(self._build_top_bar())
+
+        splitter = QSplitter(Qt.Orientation.Vertical)
+        splitter.setHandleWidth(1)
+        canvas = GridCanvas()
+        canvas_layout = QVBoxLayout(canvas)
+        canvas_layout.setContentsMargins(0, 0, 0, 0)
+        self.stack = QStackedWidget()
+        canvas_layout.addWidget(self.stack)
+        splitter.addWidget(canvas)
+        splitter.addWidget(self._build_console())
+        splitter.setStretchFactor(0, 4)
+        splitter.setStretchFactor(1, 1)
+        splitter.setSizes([660, 170])
+        right_layout.addWidget(splitter, 1)
+        root_layout.addWidget(right, 1)
+        self.setCentralWidget(root)
+
+        self._build_pages()
+        self._build_status_bar()
+
+        self.nav.currentRowChanged.connect(self._on_nav_changed)
+        self.nav.setCurrentRow(0)
+
+        self._timer = QTimer(self)
+        self._timer.timeout.connect(self.request_refresh)
+        self._apply_settings()
+        QTimer.singleShot(0, self.request_refresh)
+
+    # ------------------------------------------------------------------ layout
+    def _build_sidebar(self) -> QWidget:
+        sidebar = QFrame()
+        sidebar.setObjectName("Sidebar")
+        sidebar.setFixedWidth(248)
+        layout = QVBoxLayout(sidebar)
+        layout.setContentsMargins(0, 22, 0, 16)
+        layout.setSpacing(0)
+
+        brand = QHBoxLayout()
+        brand.setContentsMargins(20, 0, 16, 0)
+        brand.setSpacing(12)
+        logo = QSvgWidget(self._logo_path)
+        logo.setFixedSize(40, 40)
+        brand.addWidget(logo)
+        names = QVBoxLayout()
+        names.setSpacing(0)
+        name = QLabel(f"Droid<span style='color:{PALETTE['accent']}'>Werk</span>")
+        name.setObjectName("BrandName")
+        name.setTextFormat(Qt.TextFormat.RichText)
+        names.addWidget(name)
+        names.addWidget(caps_label(APP_TAGLINE, "BrandTagline", 1.8))
+        brand.addLayout(names, 1)
+        layout.addLayout(brand)
+        layout.addSpacing(26)
+
+        self.nav = QListWidget()
+        self.nav.setObjectName("NavList")
+        self.nav.setIconSize(QSize(18, 18))
+        self.nav.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.nav.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        self._nav_keys: list[str] = []
+        section = None
+        for key, label, glyph, sec in NAVIGATION:
+            if sec != section:
+                section = sec
+                header = QListWidgetItem(sec.upper())
+                header.setFlags(Qt.ItemFlag.NoItemFlags)
+                header.setForeground(QColor(PALETTE["text_dim"]))
+                font = header.font()
+                font.setPointSizeF(7)
+                font.setBold(True)
+                font.setLetterSpacing(font.SpacingType.AbsoluteSpacing, 2)
+                header.setFont(font)
+                header.setSizeHint(QSize(0, 34))
+                self.nav.addItem(header)
+                self._nav_keys.append("")
+            item = QListWidgetItem(nav_icon(glyph), f"  {label}")
+            item.setSizeHint(QSize(0, 40))
+            self.nav.addItem(item)
+            self._nav_keys.append(key)
+        layout.addWidget(self.nav, 1)
+
+        footer = QLabel(f"v{__version__} · Personal Edition")
+        footer.setObjectName("SidebarFooter")
+        footer.setContentsMargins(22, 8, 16, 0)
+        layout.addWidget(footer)
+        return sidebar
+
+    def _build_top_bar(self) -> QWidget:
+        bar = QFrame()
+        bar.setObjectName("TopBar")
+        bar.setFixedHeight(52)
+        layout = QHBoxLayout(bar)
+        layout.setContentsMargins(32, 0, 24, 0)
+        layout.setSpacing(10)
+        crumb = QLabel(APP_NAME)
+        crumb.setObjectName("Breadcrumb")
+        sep = QLabel("/")
+        sep.setObjectName("Breadcrumb")
+        self.crumb_current = QLabel("Dashboard")
+        self.crumb_current.setObjectName("BreadcrumbCurrent")
+        layout.addWidget(crumb)
+        layout.addWidget(sep)
+        layout.addWidget(self.crumb_current)
+        layout.addStretch(1)
+        self.usb_chip = Badge("USB · STARTING", "muted")
+        self.safety_chip = Badge("", "success")
+        layout.addWidget(self.usb_chip)
+        layout.addWidget(self.safety_chip)
+        return bar
+
+    def _build_console(self) -> QWidget:
+        console = QWidget()
+        layout = QVBoxLayout(console)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(0)
+        header = QFrame()
+        header.setObjectName("ConsoleHeader")
+        header.setFixedHeight(32)
+        header_layout = QHBoxLayout(header)
+        header_layout.setContentsMargins(20, 0, 12, 0)
+        header_layout.addWidget(caps_label("Live console", "ConsoleTitle", 2))
+        header_layout.addStretch(1)
+        clear = QPushButton("Clear")
+        clear.setObjectName("ConsoleToggle")
+        header_layout.addWidget(clear)
+        layout.addWidget(header)
+
+        self.log_view = QPlainTextEdit()
+        self.log_view.setObjectName("LogView")
+        self.log_view.setReadOnly(True)
+        self.log_view.setMaximumBlockCount(2000)
+        self.log_view.setPlaceholderText(
+            "Structured log output appears here (personal data redacted)."
+        )
+        clear.clicked.connect(self.log_view.clear)
+        layout.addWidget(self.log_view, 1)
+
+        self._log_handler = QtLogHandler()
+        self._log_handler.bridge.record.connect(self._append_log)
+        attach_handler(self._log_handler)
+        return console
+
+    def _build_pages(self) -> None:
+        ctx = self._ctx
+        self.dashboard = DashboardPage(ctx)
+        self.device_panel = DevicePanel()
+        self.device_panel.refresh_requested.connect(self.request_refresh)
+        self.history_panel = HistoryPanel(ctx)
+        self.settings_panel = SettingsPanel(ctx)
+        self.settings_panel.settings_changed.connect(self._apply_settings)
+        self.pages: dict[str, QWidget] = {
+            "dashboard": self.dashboard,
+            "devices": self.device_panel,
+            "firmware": build_firmware_panel(),
+            "recovery": build_recovery_panel(),
+            "diagnostics": build_diagnostics_panel(),
+            "tools": PlannedPage(
+                "Manufacturer Tools",
+                5,
+                "Brand-specific, documented service functions provided by plugins.",
+                [
+                    "Samsung, Xiaomi, OPPO/realme, vivo, Tecno/Infinix, Motorola, OnePlus plugins",
+                    "Chipset engines for Qualcomm, MediaTek, Samsung and Unisoc",
+                    "Only manufacturer-documented, owner-authorised workflows",
+                ],
+            ),
+            "history": self.history_panel,
+            "plugins": PlannedPage(
+                "Plugin Manager",
+                5,
+                "Load, validate and isolate manufacturer and chipset plugins.",
+                [
+                    "Independent loading with metadata validation",
+                    "Version registry stored in SQLite",
+                    "Failure isolation: one broken plugin never crashes the app",
+                ],
+            ),
+            "settings": self.settings_panel,
+        }
+        self._page_index: dict[str, int] = {}
+        for key, page in self.pages.items():
+            self._page_index[key] = self.stack.addWidget(_scrollable(page))
+
+    def _build_status_bar(self) -> None:
+        bar = self.statusBar()
+        bar.setSizeGripEnabled(False)
+        self.status_scan = QLabel("Waiting for first scan…")
+        self.status_backend = QLabel(f"Backend: {self._ctx.usb.backend_name}")
+        self.status_db = QLabel(f"DB schema v{self._ctx.database.schema_version()}")
+        bar.addWidget(self.status_scan, 1)
+        bar.addPermanentWidget(self.status_backend)
+        bar.addPermanentWidget(self.status_db)
+        bar.addPermanentWidget(QLabel(f"{APP_NAME} {__version__}  "))
+
+    # ------------------------------------------------------------------ behaviour
+    def show_page(self, key: str) -> None:
+        """Navigate to the page with ``key`` (as listed in :data:`NAVIGATION`)."""
+        self.nav.setCurrentRow(self._nav_keys.index(key))
+
+    def current_page_key(self) -> str:
+        """Key of the visible page."""
+        return self._nav_keys[self.nav.currentRow()]
+
+    def _on_nav_changed(self, row: int) -> None:
+        if row < 0:
+            return
+        key = self._nav_keys[row]
+        if not key:  # section header: skip to the next real item
+            self.nav.setCurrentRow(row + 1)
+            return
+        self.stack.setCurrentIndex(self._page_index[key])
+        self.crumb_current.setText(next(lbl for k, lbl, _, _ in NAVIGATION if k == key))
+        if key == "history":
+            self.history_panel.reload()
+
+    def _apply_settings(self) -> None:
+        settings = self._ctx.settings
+        self._timer.setInterval(settings.usb_poll_interval_ms)
+        if settings.auto_refresh:
+            self._timer.start()
+        else:
+            self._timer.stop()
+        self.safety_chip.update_badge(
+            "DRY-RUN" if settings.dry_run else "LIVE", "success" if settings.dry_run else "warning"
+        )
+        self.dashboard.refresh_safety()
+
+    def request_refresh(self) -> None:
+        """Start a background USB scan unless one is already running."""
+        if self._runner.submit(self._ctx.device_manager.refresh):
+            self.device_panel.set_busy(True)
+
+    def _on_refresh_finished(self, outcome: object) -> None:
+        self.device_panel.set_busy(False)
+        if not isinstance(outcome, RefreshOutcome):
+            return
+        self.dashboard.update_scan(outcome)
+        self.device_panel.update_scan(outcome)
+        scan = outcome.scan
+        if scan.success:
+            n = len(scan.android_devices)
+            self.usb_chip.update_badge(f"USB · {n} ANDROID", "info" if n else "muted")
+        else:
+            self.usb_chip.update_badge("USB · ERROR", "danger")
+        self.status_scan.setText(f"{scan.message}   ·   last scan {scan.scanned_at[11:19]} UTC")
+        if outcome.storage_error:
+            self.status_scan.setText(self.status_scan.text() + "   ·   history not saved")
+
+    def _on_refresh_failed(self, message: str) -> None:
+        self.device_panel.set_busy(False)
+        self.usb_chip.update_badge("USB · ERROR", "danger")
+        self.status_scan.setText(f"Refresh failed: {message}")
+
+    def _append_log(self, level: str, text: str) -> None:
+        fmt = QTextCharFormat()
+        fmt.setForeground(QColor(LEVEL_COLORS.get(level, "#C9D4E0")))
+        cursor = self.log_view.textCursor()
+        cursor.movePosition(cursor.MoveOperation.End)
+        cursor.insertText(text + "\n", fmt)
+        self.log_view.setTextCursor(cursor)
+        self.log_view.ensureCursorVisible()
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        """Stop polling and detach the UI log handler before closing."""
+        self._timer.stop()
+        QThreadPool.globalInstance().waitForDone(5000)  # let a running scan finish
+        import logging
+
+        logging.getLogger("droidwerk").removeHandler(self._log_handler)
+        super().closeEvent(event)
