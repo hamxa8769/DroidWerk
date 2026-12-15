@@ -6,6 +6,17 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-16
+
+### Added
+- `PluginManager`: file-path isolated loading, metadata validation (name, semver, API version, kind), initialize/exception isolation, SQLite registry, enable/disable, safe `call()` and `matching()`.
+- `ManufacturerPlugin` and `ChipsetPlugin` base classes; operations always run through `OperationManager`.
+- 8 manufacturer plugins (Google, Samsung, Xiaomi, Motorola, OnePlus, OPPO/realme, vivo, Tecno/Infinix) with brand-appropriate operations and explained unsupported operations.
+- 4 chipset engines (Qualcomm, MediaTek, Unisoc, Samsung Exynos) with service-mode guidance and explicit refusal of low-level operations.
+- Plugin contract test framework (`tests/plugin_contract.py`) and authoring guide (`docs/PLUGINS.md`).
+- Plugin Manager and Manufacturer Tools pages; Manufacturer Tools routes operations to Flash & Recovery.
+- 31 new tests (240 total).
+
 ## [0.4.0] - 2026-12-16
 
 ### Added

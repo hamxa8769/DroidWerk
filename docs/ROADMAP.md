@@ -43,11 +43,13 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] Official recovery guidance per brand; Google/manufacturer account and screen-lock guidance
 - [x] Diagnostic reports (JSON + HTML) with recommendations
 
-## Phase 5: Plugins
+## ✅ Phase 5: Plugins (v0.5.0)
 
-- [ ] Plugin manager: discovery, metadata validation, version registry, failure isolation
-- [ ] First manufacturer plugin with full tests
-- [ ] Chipset engines (Qualcomm, MediaTek, Samsung, Unisoc), each with its own rules
+- [x] Plugin manager: discovery, metadata validation, version registry, failure isolation
+- [x] Manufacturer plugins: Google (incl. firmware plans), Samsung, Xiaomi, Motorola, OnePlus, OPPO/realme, vivo, Tecno/Infinix
+- [x] Chipset engines (Qualcomm, MediaTek, Samsung Exynos, Unisoc), each with its own rules
+- [x] Plugin contract test framework and authoring guide (docs/PLUGINS.md)
+- [x] Plugin Manager and Manufacturer Tools pages
 
 ## Phase 6: Polish
 
