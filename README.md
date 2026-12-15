@@ -64,7 +64,7 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 **Requirements:** Windows 10 or 11, Python 3.11+, Git.
 
 ```powershell
-git clone https://github.com/<your-username>/DroidWerk.git
+git clone https://github.com/hamxa8769/DroidWerk.git
 cd DroidWerk
 py -3.11 -m venv .venv
 .venv\Scripts\python -m pip install -r requirements.txt
