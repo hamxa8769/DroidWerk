@@ -127,6 +127,7 @@ class MainWindow(QMainWindow):
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.request_refresh)
         self._apply_settings()
+        self._show_tools()
         QTimer.singleShot(0, self.request_refresh)
 
     # ------------------------------------------------------------------ layout
@@ -205,7 +206,9 @@ class MainWindow(QMainWindow):
         layout.addWidget(sep)
         layout.addWidget(self.crumb_current)
         layout.addStretch(1)
+        self.tools_chip = Badge("ADB · CHECKING", "muted")
         self.usb_chip = Badge("USB · STARTING", "muted")
+        layout.addWidget(self.tools_chip)
         self.safety_chip = Badge("", "success")
         layout.addWidget(self.usb_chip)
         layout.addWidget(self.safety_chip)
@@ -251,6 +254,7 @@ class MainWindow(QMainWindow):
         self.history_panel = HistoryPanel(ctx)
         self.settings_panel = SettingsPanel(ctx)
         self.settings_panel.settings_changed.connect(self._apply_settings)
+        self.settings_panel.tools_changed.connect(self._on_tools_changed)
         self.pages: dict[str, QWidget] = {
             "dashboard": self.dashboard,
             "devices": self.device_panel,
@@ -315,6 +319,20 @@ class MainWindow(QMainWindow):
         self.crumb_current.setText(next(lbl for k, lbl, _, _ in NAVIGATION if k == key))
         if key == "history":
             self.history_panel.reload()
+
+    def _show_tools(self) -> None:
+        tools = self._ctx.tools
+        if tools.adb is not None:
+            self.tools_chip.update_badge(tools.adb.label().upper(), "info")
+        elif tools.fastboot is not None:
+            self.tools_chip.update_badge("ADB · MISSING", "warning")
+        else:
+            self.tools_chip.update_badge("ADB · NOT FOUND", "warning")
+        self.device_panel.set_tools(tools)
+
+    def _on_tools_changed(self) -> None:
+        self._show_tools()
+        self.request_refresh()
 
     def _apply_settings(self) -> None:
         settings = self._ctx.settings

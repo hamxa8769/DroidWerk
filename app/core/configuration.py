@@ -77,12 +77,14 @@ class Settings:
         usb_poll_interval_ms: How often the device list refreshes automatically.
         auto_refresh: Whether the USB device list refreshes on a timer.
         log_level: Minimum level written to the log file and log view.
+        platform_tools_dir: Folder containing adb/fastboot. Empty means "search automatically".
     """
 
     dry_run: bool = True
     usb_poll_interval_ms: int = 3000
     auto_refresh: bool = True
     log_level: str = "INFO"
+    platform_tools_dir: str = ""
     _store: SettingsStore | None = field(default=None, repr=False, compare=False)
 
     MIN_POLL_MS = 1000
@@ -104,6 +106,9 @@ class Settings:
         raw_level = store.get("log_level")
         if raw_level in LOG_LEVELS:
             settings.log_level = raw_level
+        raw_tools = store.get("platform_tools_dir")
+        if raw_tools is not None:
+            settings.platform_tools_dir = raw_tools
         return settings
 
     @classmethod
@@ -121,3 +126,4 @@ class Settings:
         self._store.set("auto_refresh", "1" if self.auto_refresh else "0")
         self._store.set("usb_poll_interval_ms", str(self.usb_poll_interval_ms))
         self._store.set("log_level", self.log_level)
+        self._store.set("platform_tools_dir", self.platform_tools_dir.strip())

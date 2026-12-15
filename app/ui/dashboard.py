@@ -92,10 +92,10 @@ class DashboardPage(QWidget):
         signal = PALETTE["signal"]
         self.cards = {
             "manufacturer": StatCard("Manufacturer", "—", "USB vendor ID · hint", "device"),
-            "model": StatCard("Model", "Needs ADB", "Confirmed ID · Phase 2", "device", signal),
+            "model": StatCard("Model", "Needs ADB", "Waiting for ADB", "device", signal),
             "chipset": StatCard("Chipset", "—", "USB vendor ID · hint", "tools"),
             "android": StatCard(
-                "Android version", "Needs ADB", "Read over ADB · Phase 2", "shield", signal
+                "Android version", "Needs ADB", "Waiting for ADB", "shield", signal
             ),
             "usb": StatCard("USB bus", "—", "", "usb"),
             "firmware": StatCard("Firmware library", "—", "Firmware manager · Phase 3", "firmware"),
@@ -200,5 +200,52 @@ class DashboardPage(QWidget):
             chip = vendor.name if vendor and vendor.kind is VendorKind.CHIPSET else "Unknown"
             self.cards["manufacturer"].set_value(oem)
             self.cards["chipset"].set_value(chip)
+        self._apply_identity(outcome)
         if outcome.recorded:
             self.refresh_storage()
+
+    def _apply_identity(self, outcome: RefreshOutcome) -> None:
+        """Overlay confirmed ADB/Fastboot facts on the hero and cards."""
+        model, android = self.cards["model"], self.cards["android"]
+        identities = outcome.identities
+        if not identities:
+            note = (
+                "Install SDK Platform-Tools (see Settings)"
+                if outcome.android is None
+                else "Enable USB debugging to confirm"
+            )
+            model.set_value("Needs ADB", note)
+            android.set_value("Needs ADB", note)
+            return
+
+        best = next((i for i in identities if i.model), identities[0])
+        hero = self.hero
+        hero.pulse.set_state("connected")
+        hero.title.setText(best.display_name)
+        meta = [best.codename, best.build_display or best.build_id or best.bootloader_version]
+        hero.meta.setText("  ·  ".join(m for m in meta if m) or best.masked_serial)
+        tone = (
+            "success"
+            if best.state in ("device", "fastboot", "fastbootd", "recovery")
+            else "warning"
+        )
+        hero.state_chip.update_badge(f"{best.source.upper()} · {best.state.upper()}", tone)
+        hero.mode_chip.update_badge(
+            "IDENTITY · CONFIRMED" if best.model else "IDENTITY · PARTIAL",
+            "success" if best.model else "warning",
+        )
+        if best.guidance:
+            hero.meta.setText(best.guidance)
+
+        source = f"Confirmed via {best.source.upper()}"
+        if best.model:
+            model.set_value(best.model, source)
+        if best.manufacturer or best.brand:
+            self.cards["manufacturer"].set_value(best.manufacturer or best.brand or "—", source)
+        if best.android_version:
+            patch = f" · patch {best.security_patch}" if best.security_patch else ""
+            android.set_value(f"Android {best.android_version}", f"SDK {best.sdk}{patch}")
+        elif best.source == "fastboot":
+            android.set_value("In bootloader", "Android version not readable in fastboot")
+        if best.chipset:
+            self.cards["chipset"].set_value(best.chipset, source)

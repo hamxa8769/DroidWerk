@@ -26,8 +26,8 @@ sys.path.insert(0, str(ROOT))
 from PySide6.QtCore import QTimer  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
-import main  # noqa: E402
 from app.core.application import build_context  # noqa: E402
+from app.core.demo import demo_context_kwargs  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
 from app.ui.theme import stylesheet  # noqa: E402
 
@@ -47,7 +47,7 @@ def main_capture() -> int:
     app.setStyle("Fusion")
     app.setStyleSheet(stylesheet())
     ctx = build_context(
-        ROOT, usb_backend=main._demo_backend(), database_path=":memory:", console_logging=False
+        ROOT, database_path=":memory:", console_logging=False, **demo_context_kwargs()
     )
     window = MainWindow(ctx)
     window.resize(1440, 900)

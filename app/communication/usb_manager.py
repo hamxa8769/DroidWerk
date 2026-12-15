@@ -8,7 +8,8 @@ interchangeable backends:
 * :class:`MockUsbBackend` returns scripted results for tests and offline development.
 
 Nothing here talks to a phone. It only reads what Windows already knows about attached USB
-hardware. Results are labelled as *hints* until Phase 2 confirms them over ADB/Fastboot.
+hardware. Results are labelled as *hints*; ADB/Fastboot (adb_manager, fastboot_manager)
+confirm them.
 """
 
 from __future__ import annotations
@@ -17,11 +18,11 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
+from app.communication.process import CommandRunner, run_command
 from app.communication.usb_vendors import ModeHint, VendorInfo, mode_hint_for, vendor_for
 from app.core.logging_config import SENSITIVE_VALUES, SensitiveValueRegistry, get_logger
 
@@ -173,23 +174,6 @@ class UsbBackend(Protocol):
         ...
 
 
-CommandRunner = Callable[[Sequence[str], float], "subprocess.CompletedProcess[str]"]
-
-
-def _default_runner(args: Sequence[str], timeout: float) -> subprocess.CompletedProcess[str]:
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    return subprocess.run(
-        list(args),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=timeout,
-        creationflags=flags,
-        check=False,
-    )
-
-
 class WindowsPnpBackend:
     """Read present USB devices from Windows Plug and Play (read-only).
 
@@ -215,7 +199,7 @@ class WindowsPnpBackend:
         timeout: float = 20.0,
         registry: SensitiveValueRegistry | None = None,
     ) -> None:
-        self._runner = runner or _default_runner
+        self._runner = runner or run_command
         self._timeout = timeout
         self._registry = registry if registry is not None else SENSITIVE_VALUES
 

@@ -63,3 +63,40 @@ def make_device(
 def device_factory():  # type: ignore[no-untyped-def]
     """Expose :func:`make_device` to tests."""
     return make_device
+
+
+class FakeRunner:
+    """Scripted adb/fastboot runner keyed by ``(tool, *args)`` without the executable path.
+
+    A value may be a ``(returncode, stdout, stderr)`` tuple or an exception to raise.
+    Every call is recorded in ``calls``.
+    """
+
+    def __init__(self, responses: dict[tuple[str, ...], object]) -> None:
+        self.responses = responses
+        self.calls: list[tuple[str, ...]] = []
+
+    def __call__(self, args, timeout):  # type: ignore[no-untyped-def]
+        import subprocess as sp
+
+        key = (Path(args[0]).stem, *args[1:])
+        self.calls.append(key)
+        response = self.responses.get(key, (1, "", "unexpected command"))
+        if isinstance(response, BaseException):
+            raise response
+        code, out, err = response  # type: ignore[misc]
+        return sp.CompletedProcess(list(args), code, out, err)
+
+
+@pytest.fixture
+def fake_runner():  # type: ignore[no-untyped-def]
+    """Factory for :class:`FakeRunner`."""
+    return FakeRunner
+
+
+@pytest.fixture
+def no_tools_locator(tmp_path):  # type: ignore[no-untyped-def]
+    """Locator that finds nothing (keeps tests hermetic even on machines with an SDK)."""
+    from app.communication.platform_tools import PlatformToolsLocator
+
+    return PlatformToolsLocator(tmp_path, env={}, which=lambda _n: None)

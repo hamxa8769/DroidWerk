@@ -1,6 +1,6 @@
 [project]
 name = "droidwerk"
-version = "0.1.0"
+version = "0.2.0"
 description = "DroidWerk: a modular, owner-authorized Android servicing and diagnostics suite for Windows."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -40,6 +40,9 @@ extend-exclude = [".venv"]
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "RUF"]
 ignore = ["N802"]  # Qt overrides use camelCase (e.g. paintEvent)
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["E501"]  # captured tool output is kept verbatim
 
 [tool.mypy]
 python_version = "3.11"

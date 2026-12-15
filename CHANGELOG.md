@@ -6,6 +6,24 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-16
+
+### Added
+- Platform-tools locator: Settings folder, `data/platform-tools`, `ANDROID_HOME`, `ANDROID_SDK_ROOT`, Android Studio SDK and `PATH`, each validated with a version check.
+- Read-only `AdbManager` (`devices -l`, `shell getprop`) with an identity-property allow-list and per-state guidance.
+- Read-only `FastbootManager` (`devices`, `getvar all`) with a variable allow-list.
+- `AndroidService`: per-connection caching, retry on failed reads and glitch-tolerant polling.
+- Device Manager: Android devices table (state, Android version, security patch, chipset), details card and platform-tools badge.
+- Dashboard shows the confirmed model, manufacturer, chipset and Android version.
+- Settings: platform-tools folder with Browse and Detect.
+- Repair history records confirmed identities and avoids duplicating USB hint rows.
+- `--demo` mode now simulates adb and fastboot output (Demo Phone X1, unauthorised device, fastboot device).
+- 57 new tests (133 total).
+
+### Changed
+- Shared `app.communication.process.run_command` runner for PowerShell, adb and fastboot.
+- Device serials are validated against adb's character set before any command runs.
+
 ## [0.1.0] - 2026-12-16
 
 ### Added
