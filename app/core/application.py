@@ -27,6 +27,7 @@ from app.database.repositories import (
     PluginRepository,
     SettingsRepository,
 )
+from app.firmware.firmware_manager import FirmwareManager
 
 log = get_logger("app")
 
@@ -49,6 +50,7 @@ class AppContext:
     device_manager: DeviceManager
     tools_locator: PlatformToolsLocator
     tools: PlatformTools
+    firmware_manager: FirmwareManager
     tool_runner: CommandRunner | None = None
 
     def reload_platform_tools(self) -> PlatformTools:
@@ -108,6 +110,7 @@ def build_context(
     usb = UsbManager(usb_backend or default_backend())
     monitor = ConnectionMonitor(usb)
     devices = DeviceRepository(database)
+    firmware_repo = FirmwareRepository(database)
     locator = tools_locator or PlatformToolsLocator(paths.root)
     tools = locator.locate(settings.platform_tools_dir)
 
@@ -116,7 +119,7 @@ def build_context(
         settings=settings,
         database=database,
         devices=devices,
-        firmware=FirmwareRepository(database),
+        firmware=firmware_repo,
         operations=OperationRepository(database),
         diagnostics=DiagnosticRepository(database),
         plugins=PluginRepository(database),
@@ -126,6 +129,7 @@ def build_context(
         device_manager=DeviceManager(monitor, devices, _android_service(tools, tool_runner)),
         tools_locator=locator,
         tools=tools,
+        firmware_manager=FirmwareManager(paths.firmware_dir, firmware_repo),
         tool_runner=tool_runner,
     )
     log.info(

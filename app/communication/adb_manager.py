@@ -80,7 +80,14 @@ IDENTITY_PROPS: tuple[str, ...] = (
     "ro.soc.model",
     "ro.product.cpu.abi",
     "ro.boot.slot_suffix",
+    "ro.build.date.utc",
+    "ro.build.version.incremental",
+    "ro.boot.verifiedbootstate",
+    "ro.boot.flash.locked",
+    "sys.boot_completed",
     "gsm.version.baseband",
+    "gsm.sim.state",
+    "gsm.network.type",
 )
 
 _STATES = "|".join(

@@ -109,20 +109,46 @@ class FirmwareRepository:
     def all(self) -> list[FirmwareRecord]:
         """Every firmware record, grouped by manufacturer and model."""
         rows = self._db.query("SELECT * FROM firmware ORDER BY manufacturer, model, version")
-        return [
-            FirmwareRecord(
-                id=r["id"],
-                manufacturer=r["manufacturer"],
-                model=r["model"],
-                version=r["version"],
-                region=r["region"],
-                package_path=r["package_path"],
-                checksum=r["checksum"],
-                source=r["source"],
-                verification_status=VerificationStatus(r["verification_status"]),
+        return [self._to_record(r) for r in rows]
+
+    def get(self, firmware_id: int) -> FirmwareRecord | None:
+        """One record or ``None``."""
+        rows = self._db.query("SELECT * FROM firmware WHERE id = ?", (firmware_id,))
+        return self._to_record(rows[0]) if rows else None
+
+    def find_by_checksum(self, checksum: str) -> FirmwareRecord | None:
+        """The record with this SHA-256, if the package was already imported."""
+        rows = self._db.query("SELECT * FROM firmware WHERE checksum = ?", (checksum,))
+        return self._to_record(rows[0]) if rows else None
+
+    def set_status(self, firmware_id: int, status: VerificationStatus) -> None:
+        """Update the verification status."""
+        with self._db.transaction() as conn:
+            cur = conn.execute(
+                "UPDATE firmware SET verification_status = ? WHERE id = ?",
+                (status.value, firmware_id),
             )
-            for r in rows
-        ]
+            if cur.rowcount != 1:
+                raise DatabaseError(f"Firmware {firmware_id} not found")
+
+    def delete(self, firmware_id: int) -> None:
+        """Remove a record (the file is handled by the caller)."""
+        with self._db.transaction() as conn:
+            conn.execute("DELETE FROM firmware WHERE id = ?", (firmware_id,))
+
+    @staticmethod
+    def _to_record(r: sqlite3.Row) -> FirmwareRecord:
+        return FirmwareRecord(
+            id=r["id"],
+            manufacturer=r["manufacturer"],
+            model=r["model"],
+            version=r["version"],
+            region=r["region"],
+            package_path=r["package_path"],
+            checksum=r["checksum"],
+            source=r["source"],
+            verification_status=VerificationStatus(r["verification_status"]),
+        )
 
     def count(self) -> int:
         """Total number of firmware records."""

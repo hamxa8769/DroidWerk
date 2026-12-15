@@ -28,7 +28,7 @@ from app.core.logging_config import attach_handler, get_logger
 from app.ui.dashboard import DashboardPage
 from app.ui.device_panel import DevicePanel
 from app.ui.diagnostics_panel import build_diagnostics_panel
-from app.ui.firmware_panel import build_firmware_panel
+from app.ui.firmware_panel import FirmwarePanel
 from app.ui.history_panel import HistoryPanel
 from app.ui.recovery_panel import build_recovery_panel
 from app.ui.settings_panel import SettingsPanel
@@ -252,13 +252,14 @@ class MainWindow(QMainWindow):
         self.device_panel = DevicePanel()
         self.device_panel.refresh_requested.connect(self.request_refresh)
         self.history_panel = HistoryPanel(ctx)
+        self.firmware_panel = FirmwarePanel(ctx)
         self.settings_panel = SettingsPanel(ctx)
         self.settings_panel.settings_changed.connect(self._apply_settings)
         self.settings_panel.tools_changed.connect(self._on_tools_changed)
         self.pages: dict[str, QWidget] = {
             "dashboard": self.dashboard,
             "devices": self.device_panel,
-            "firmware": build_firmware_panel(),
+            "firmware": self.firmware_panel,
             "recovery": build_recovery_panel(),
             "diagnostics": build_diagnostics_panel(),
             "tools": PlannedPage(
@@ -317,6 +318,8 @@ class MainWindow(QMainWindow):
             return
         self.stack.setCurrentIndex(self._page_index[key])
         self.crumb_current.setText(next(lbl for k, lbl, _, _ in NAVIGATION if k == key))
+        if key == "dashboard":
+            self.dashboard.refresh_storage()
         if key == "history":
             self.history_panel.reload()
 
@@ -356,6 +359,7 @@ class MainWindow(QMainWindow):
         if not isinstance(outcome, RefreshOutcome):
             return
         self.dashboard.update_scan(outcome)
+        self.firmware_panel.set_identities(outcome.identities)
         self.device_panel.update_scan(outcome)
         scan = outcome.scan
         if scan.success:

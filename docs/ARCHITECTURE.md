@@ -75,6 +75,13 @@ immediately. `AndroidService` reads properties once per *(source, serial, state)
 authorisation change triggers a fresh read while normal polling only lists devices. A failed
 listing keeps the last known devices, and a failed property read is retried on the next poll.
 
+**Firmware library.** `FirmwareManager.import_package` copies and hashes in one streaming pass
+into `data/firmware/<manufacturer>/<model>/` via a `.part` file that is only renamed after
+verification and duplicate checks pass. `firmware_parser` recognises Google factory images, AOSP
+OTA packages and Samsung Odin components; `compatibility.check_compatibility` produces an
+evidence list and never upgrades *unknown* to *compatible*. Long tasks run through
+`ProgressRunner` with a `CancelToken`.
+
 **Confirmed vs. hint history.** When a USB device's serial matches an ADB/Fastboot identity,
 only the confirmed record is stored. Transient states such as `unauthorized` are not recorded.
 

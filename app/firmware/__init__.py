@@ -1,1 +1,1 @@
-"""Firmware management layer. **Planned: Phase 3.**"""
+"""Firmware management: integrity checks, metadata extraction, compatibility and storage."""

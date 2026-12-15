@@ -33,6 +33,14 @@ These capabilities are out of scope permanently. Pull requests adding them will 
 A test (`test_fastboot_module_has_no_write_commands`) fails if flash, erase, oem, boot or
 reboot commands appear in the Fastboot manager.
 
+## Firmware library rules (v0.3)
+
+- An import requires a stated source and confirmation that it came from the manufacturer or an authorised source.
+- A package whose SHA-256 (or embedded Odin MD5) does not match its reference is rejected and deleted.
+- Packages are only read for metadata. Nothing inside a package is executed, and metadata reads are size-capped.
+- Compatibility is *unknown* unless the device and the package both state a matching codename.
+- Removal deletes files only inside `data/firmware/`.
+
 ## Engineering rules
 
 1. Identify the device, verify the connection and validate compatibility before any action.

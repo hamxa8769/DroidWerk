@@ -24,12 +24,13 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] Settings: platform-tools folder with Browse / Detect
 - [ ] Verified on a real phone (needs platform-tools on the test machine)
 
-## Phase 3: Firmware management
+## ✅ Phase 3: Firmware management (v0.3.0)
 
-- [ ] Import packages into `data/firmware/<manufacturer>/<model>/`
-- [ ] Streaming SHA-256 with progress, comparison against published checksums
-- [ ] Metadata extraction per manufacturer format (documented formats only)
-- [ ] Compatibility checks that reject model mismatches, plus downgrade warnings
+- [x] Import packages into `data/firmware/<manufacturer>/<model>/` (single pass copy + hash)
+- [x] Streaming SHA-256 with progress and cancellation; user, sidecar and Odin MD5 references
+- [x] Metadata extraction: Google factory images, AOSP OTA, Samsung Odin (documented formats only)
+- [x] Compatibility checks that reject model mismatches, plus downgrade and data-loss warnings
+- [x] Re-verification and safe removal (only inside the library folder)
 
 ## Phase 4: Diagnostics and recovery
 

@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="Status" src="https://img.shields.io/badge/status-pre--alpha%20·%20Phase%202-F59E0B">
+  <img alt="Status" src="https://img.shields.io/badge/status-pre--alpha%20·%20Phase%203-F59E0B">
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-22D3EE">
   <img alt="UI" src="https://img.shields.io/badge/UI-PySide6%20(Qt%206)-22D3EE">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-8B98AB">
@@ -22,16 +22,16 @@ built like a professional servicing tool (a device bus monitor, firmware library
 and per-brand plugins) but it only implements **documented, manufacturer-supported
 workflows**. Every operation is designed to be verified, logged and reversible where possible.
 
-> **Project status: v0.2, Phase 2 (Android communication).** The app detects USB hardware and
-> identifies Android devices over ADB and Fastboot (read-only): model, Android version, build,
-> security patch, chipset and bootloader state. Firmware management, diagnostics and plugins
-> are on the [roadmap](docs/ROADMAP.md) and are clearly labelled **Planned** inside the app.
+> **Project status: v0.3, Phase 3 (Firmware management).** The app identifies Android devices
+> over ADB and Fastboot (read-only) and manages a verified library of official firmware
+> packages with SHA-256 integrity checks and device-compatibility reports. Diagnostics and
+> plugins are on the [roadmap](docs/ROADMAP.md) and are clearly labelled **Planned** in the app.
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
 ## Features
 
-| Area | v0.2 status |
+| Area | v0.3 status |
 |---|---|
 | Dark "workshop console" UI with live device hero, console and nine-section navigation | ✅ Done |
 | USB discovery through Windows Plug and Play (read-only, no extra drivers) | ✅ Done |
@@ -46,18 +46,20 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 | Authorisation states with guidance (unauthorized, offline, recovery, no permissions) | ✅ Done |
 | Fastboot / fastbootd identification: product, bootloader version, lock state, slot | ✅ Done (read-only) |
 | USB sightings matched to ADB/Fastboot serials, confirmed history records | ✅ Done |
-| Firmware import, SHA-256 verification, compatibility checks | 🕒 Phase 3 |
+| Firmware library: single-pass copy + SHA-256, sidecar `.sha256` and Odin `.tar.md5` verification, cancellable | ✅ Done |
+| Package metadata: Google factory images, AOSP OTA packages, Samsung Odin components | ✅ Done (read-only) |
+| Compatibility report vs. connected device (codename, manufacturer, downgrade, data-loss warnings) | ✅ Done |
 | Boot diagnostics, official recovery guidance, reports | 🕒 Phase 4 |
 | Manufacturer and chipset plugins | 🕒 Phase 5 (interface defined) |
 
 <table>
   <tr>
     <td><img src="docs/screenshots/device-manager.png" alt="Device Manager"></td>
-    <td><img src="docs/screenshots/settings.png" alt="Settings"></td>
+    <td><img src="docs/screenshots/firmware-manager.png" alt="Firmware Manager"></td>
   </tr>
   <tr>
     <td align="center"><sub>Device Manager: confirmed ADB/Fastboot devices above the raw USB bus</sub></td>
-    <td align="center"><sub>Settings: platform-tools folder, safety mode, polling</sub></td>
+    <td align="center"><sub>Firmware Manager: verified library with a compatibility report</sub></td>
   </tr>
 </table>
 
@@ -139,7 +141,7 @@ DroidWerk/
 │   ├── core/                # composition root, configuration, logging, device + Android services, demo data
 │   ├── communication/       # USB discovery, platform-tools locator, ADB and Fastboot (read-only)
 │   ├── database/            # SQLite connection, migrations, models, repositories
-│   ├── firmware/            # Phase 3 (labelled placeholders)
+│   ├── firmware/            # checksum, package parser, compatibility, library manager
 │   ├── diagnostics/         # Phase 4 (labelled placeholders)
 │   ├── recovery/            # Phase 4 (labelled placeholders)
 │   └── ui/                  # theme, widgets, pages, main window
@@ -166,19 +168,20 @@ Engineering guarantees already enforced in v0.1:
 - adb/fastboot run with argument lists (never a shell), and device serials are validated before use.
 - Dry-run mode is **on and locked**: there are no device-modifying operations yet.
 
-## Known limitations (v0.2)
+## Known limitations (v0.3)
 
 - USB discovery is **Windows-only**. Other platforms show a clear "not implemented" message.
 - Vendor ID ≠ phone brand: many MediaTek-based phones (for example Tecno and Infinix) report MediaTek's ID.
 - With **two identical phones** attached, composite interfaces cannot be matched to a specific phone from Windows IDs alone, so they are left unattached.
 - Model and Android version need USB debugging enabled and authorised. Without platform-tools the UI shows **"Needs ADB"**.
 - Fastboot mode cannot report the Android version (the bootloader does not know it).
+- Firmware metadata is read only for documented formats; other packages are stored and hashed with manually entered details. Compatibility is reported as *unknown* rather than guessed.
 - Real-hardware testing so far covers the USB backend. ADB/Fastboot parsing is covered by tests that use captured output.
 - The first scan uses PowerShell/CIM and typically takes 1–3 seconds.
 
 ## Roadmap
 
-Phase 1 Foundation ✅ → Phase 2 ADB/Fastboot ✅ → Phase 3 Firmware → Phase 4 Diagnostics and recovery
+Phase 1 Foundation ✅ → Phase 2 ADB/Fastboot ✅ → Phase 3 Firmware ✅ → Phase 4 Diagnostics and recovery
 → Phase 5 Plugins → Phase 6 Polish. Details: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing

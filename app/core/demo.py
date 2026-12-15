@@ -38,6 +38,11 @@ _GETPROP = "\n".join(
         "ro.build.display.id": "DEMO.261105.001 release-keys",
         "ro.soc.manufacturer": "Demo",
         "ro.soc.model": "DS9000",
+        "ro.build.date.utc": "1793836800",
+        "sys.boot_completed": "1",
+        "ro.boot.verifiedbootstate": "green",
+        "ro.boot.flash.locked": "1",
+        "gsm.version.baseband": "DEMO-MODEM-1.0",
         "ro.serialno": DEMO_SERIAL,  # present on real devices; dropped by the allow-list
     }.items()
 )
@@ -128,3 +133,20 @@ def demo_context_kwargs() -> dict[str, Any]:
         "tools_locator": DemoToolsLocator(),
         "tool_runner": demo_runner,
     }
+
+
+def write_demo_ota(path: Path) -> Path:
+    """Create a tiny, clearly-labelled demo OTA package (metadata only, no images)."""
+    import zipfile
+
+    metadata = (
+        "ota-type=AB\n"
+        "post-build=demo/demo_x1/demox1:15/DEMO.261205.001/1:user/release-keys\n"
+        "post-timestamp=1796428800\n"
+        "post-security-patch-level=2026-12-05\n"
+        "pre-device=demox1\n"
+    )
+    with zipfile.ZipFile(path, "w") as zf:
+        zf.writestr("META-INF/com/android/metadata", metadata)
+        zf.writestr("DEMO-README.txt", "Simulated package for DroidWerk demo mode. Not firmware.")
+    return path

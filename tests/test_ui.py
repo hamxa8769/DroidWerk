@@ -135,3 +135,43 @@ def test_settings_detect_tools_uses_folder(window: MainWindow, tmp_path) -> None
     window.settings_panel.detect_tools()
     assert window._ctx.settings.platform_tools_dir == str(tmp_path / "nowhere")
     assert "not found" in window.settings_panel.tools_status.text()
+
+
+def test_firmware_panel_lists_and_checks_compatibility(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import zipfile
+
+    from app.core.android_service import AndroidIdentity
+    from app.firmware.firmware_manager import ImportRequest
+
+    pkg = tmp_path / "ota.zip"
+    with zipfile.ZipFile(pkg, "w") as zf:
+        zf.writestr("META-INF/com/android/metadata", "pre-device=panther\npost-timestamp=5\n")
+    window._ctx.firmware_manager.import_package(ImportRequest(pkg, "official"))
+    panel = window.firmware_panel
+    panel.reload()
+    assert panel.table.rowCount() == 1
+    assert panel.count_badge.text() == "1 PACKAGE"
+    panel.table.selectRow(0)
+    assert panel.compat_badge.tone() == "warning"  # no device -> unknown
+    panel.set_identities(
+        (AndroidIdentity(serial="S1", source="adb", state="device", codename="cheetah"),)
+    )
+    assert panel.compat_badge.tone() == "danger"  # codename mismatch
+
+
+def test_import_dialog_requires_source_and_attestation(qapp, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from app.ui.firmware_panel import ImportDialog
+
+    pkg = tmp_path / "x.img"
+    pkg.write_bytes(b"\x00")
+    dialog = ImportDialog()
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    dialog.path_edit.setText(str(pkg))
+    assert not ok.isEnabled()
+    dialog.source_edit.setText("official site")
+    assert not ok.isEnabled()
+    dialog.trusted.setChecked(True)
+    assert ok.isEnabled()
+    assert dialog.request().source == "official site"

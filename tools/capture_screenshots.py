@@ -35,7 +35,7 @@ OUT = ROOT / "docs" / "screenshots"
 PAGES = (
     ("dashboard", "dashboard"),
     ("devices", "device-manager"),
-    ("firmware", "planned-module"),
+    ("firmware", "firmware-manager"),
     ("settings", "settings"),
 )
 
@@ -49,6 +49,19 @@ def main_capture() -> int:
     ctx = build_context(
         ROOT, database_path=":memory:", console_logging=False, **demo_context_kwargs()
     )
+    import tempfile
+
+    from app.core.demo import write_demo_ota
+    from app.firmware.firmware_manager import ImportRequest
+
+    demo_dir = Path(tempfile.mkdtemp(prefix="droidwerk-demo-"))
+    ctx.firmware_manager = type(ctx.firmware_manager)(demo_dir / "library", ctx.firmware)
+    pkg = write_demo_ota(demo_dir / "demo-x1-ota-DEMO.261205.001.zip")
+    import hashlib
+
+    ctx.firmware_manager.import_package(
+        ImportRequest(pkg, "Demo download page", hashlib.sha256(pkg.read_bytes()).hexdigest())
+    )
     window = MainWindow(ctx)
     window.resize(1440, 900)
     window.show()
@@ -57,7 +70,9 @@ def main_capture() -> int:
         for key, filename in PAGES:
             window.show_page(key)
             if key == "devices":
-                window.device_panel.table.selectRow(0)
+                window.device_panel.android_table.selectRow(0)
+            if key == "firmware":
+                window.firmware_panel.table.selectRow(0)
             app.processEvents()
             path = OUT / f"{filename}.png"
             window.grab().save(str(path))
