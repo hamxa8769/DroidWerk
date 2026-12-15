@@ -292,3 +292,54 @@ def test_tools_panel_matches_brand_and_routes_operation(window: MainWindow) -> N
     assert window.tools_panel.cards.count() == 1
     window._run_from_tools(object(), pixel)
     assert window.current_page_key() == "recovery" and len(started) == 1
+
+
+def test_settings_backup_buttons(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from app.core.backup_manager import BackupManager
+    from app.core.configuration import AppPaths
+    from app.database.database import Database
+
+    # The fixture uses an in-memory DB; point backups at a file DB for this test.
+    paths = AppPaths.from_root(tmp_path / "ws")
+    paths.ensure()
+    db = Database(paths.database_file)
+    db.open()
+    window._ctx.backup_manager = BackupManager(paths)
+    window._ctx.database = db
+    panel = window.settings_panel
+    panel.create_backup()
+    assert panel.backup_list.count() == 1
+    panel.backup_list.setCurrentRow(0)
+    panel.verify_backup()
+    assert "verified" in panel.backup_status.text()
+    db.close()
+
+
+def test_auto_diagnosis_updates_dashboard(window: MainWindow) -> None:
+    window._on_refresh_finished(window._ctx.device_manager.refresh())
+    card = window.dashboard.cards["diagnostics"]
+    assert "finding" in card.value_text()
+
+
+def test_firmware_search_filters(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import zipfile
+
+    from app.firmware.firmware_manager import ImportRequest
+
+    for device in ("panther", "cheetah"):
+        pkg = tmp_path / f"{device}.zip"
+        with zipfile.ZipFile(pkg, "w") as zf:
+            zf.writestr("META-INF/com/android/metadata", f"pre-device={device}\n")
+        window._ctx.firmware_manager.import_package(ImportRequest(pkg, "official"))
+    panel = window.firmware_panel
+    panel.reload()
+    assert panel.table.rowCount() == 2
+    panel.search.setText("cheet")
+    assert panel.table.rowCount() == 1
+
+
+def test_shortcuts_and_history_export(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    keys = {s.key().toString() for s in window._shortcuts}
+    assert {"Ctrl+R", "Ctrl+1", "Ctrl+9"} <= keys
+    target = window.history_panel.export_csv(tmp_path / "h.csv")
+    assert target is not None and target.is_file()

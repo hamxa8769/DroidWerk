@@ -1,6 +1,6 @@
 [project]
 name = "droidwerk"
-version = "0.5.0"
+version = "0.6.0"
 description = "DroidWerk: a modular, owner-authorized Android servicing and diagnostics suite for Windows."
 readme = "README.md"
 requires-python = ">=3.11"
@@ -8,7 +8,7 @@ license = { text = "MIT" }
 authors = [{ name = "DroidWerk contributors" }]
 keywords = ["android", "adb", "fastboot", "firmware", "diagnostics", "pyside6", "desktop"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 3 - Alpha",
     "Environment :: Win32 (MS Windows)",
     "Environment :: X11 Applications :: Qt",
     "Intended Audience :: Developers",

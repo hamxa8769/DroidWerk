@@ -6,6 +6,19 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-16
+
+### Added
+- `BackupManager`: workspace backups (SQLite online-backup snapshot + reports) with a SHA-256 manifest, verification, safe deletion and restore scheduled for the next start (previous DB kept as `.pre-restore`).
+- Settings → Workspace backups card, with guidance on official phone-data backups.
+- Automatic diagnosis on every refresh: the Dashboard's Diagnostics card shows the worst severity and the top recommendation.
+- Firmware library search, repair-history CSV export, keyboard shortcuts (Ctrl+R, Ctrl+1…9).
+- Windows packaging (`tools/build_windows.py`, PyInstaller one-folder build plus zip) and a tag-triggered release workflow. The packaged app stores data in `%LOCALAPPDATA%\DroidWerk`.
+- 12 new tests (252 total).
+
+### Changed
+- Plugins load from the bundled `plugins` package regardless of the data folder.
+
 ## [0.5.0] - 2026-12-16
 
 ### Added

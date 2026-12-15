@@ -8,7 +8,7 @@
 </p>
 
 <p align="center">
-  <img alt="Status" src="https://img.shields.io/badge/status-pre--alpha%20·%20Phase%205-F59E0B">
+  <img alt="Status" src="https://img.shields.io/badge/status-alpha%20·%20all%206%20phases-F59E0B">
   <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-22D3EE">
   <img alt="UI" src="https://img.shields.io/badge/UI-PySide6%20(Qt%206)-22D3EE">
   <img alt="Platform" src="https://img.shields.io/badge/platform-Windows%2010%2F11-8B98AB">
@@ -22,15 +22,16 @@ built like a professional servicing tool (a device bus monitor, firmware library
 and per-brand plugins) but it only implements **documented, manufacturer-supported
 workflows**. Every operation is designed to be verified, logged and reversible where possible.
 
-> **Project status: v0.5, Phase 5 (Plugins).** Device identification over ADB/Fastboot, a
-> verified firmware library, diagnostics with reports, a 10-step safety workflow, and 12
-> independently loaded plugins (8 brands, 4 chipset engines). See the [roadmap](docs/ROADMAP.md).
+> **Project status: v0.6, all six roadmap phases implemented.** Device identification over
+> ADB/Fastboot, a verified firmware library, diagnostics with reports, a 10-step safety
+> workflow, 12 isolated plugins, workspace backups and a Windows package. **Not yet verified
+> on a real phone over ADB.** v1.0 follows real-hardware verification ([roadmap](docs/ROADMAP.md)).
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
 ## Features
 
-| Area | v0.5 status |
+| Area | v0.6 status |
 |---|---|
 | Dark "workshop console" UI with live device hero, console and nine-section navigation | ✅ Done |
 | USB discovery through Windows Plug and Play (read-only, no extra drivers) | ✅ Done |
@@ -58,6 +59,9 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 | Manufacturer plugins: Google, Samsung, Xiaomi, Motorola, OnePlus, OPPO/realme, vivo, Tecno/Infinix | ✅ Done (brand-level) |
 | Chipset engines: Qualcomm, MediaTek, Unisoc, Samsung Exynos (identification + service-mode guidance) | ✅ Done |
 | Plugin contract test framework ([docs/PLUGINS.md](docs/PLUGINS.md)) | ✅ Done |
+| Workspace backups (SQLite snapshot + reports, SHA-256 manifest) with verified restore on next start | ✅ Done |
+| Automatic diagnosis on the dashboard, firmware search, history CSV export, keyboard shortcuts | ✅ Done |
+| Windows package (PyInstaller) and tag-triggered release workflow | ✅ Done |
 
 <table>
   <tr>
@@ -88,6 +92,18 @@ py -3.11 -m venv .venv
 
 Or double-click **`run.bat`**: it creates the virtual environment on first run and starts the app.
 
+### Keyboard shortcuts
+
+| Keys | Action |
+|---|---|
+| `Ctrl+R` | Refresh devices |
+| `Ctrl+1` … `Ctrl+9` | Dashboard, Device Manager, Firmware, Flash & Recovery, Diagnostics, Manufacturer Tools, Repair History, Plugin Manager, Settings |
+
+### Packaged app
+
+`tools\build_windows.py` produces a one-folder Windows build. The packaged app keeps its
+database, logs, firmware library, reports and backups in `%LOCALAPPDATA%\DroidWerk`.
+
 ### Connect a phone over ADB
 
 1. Install Google's **[SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)**
@@ -106,6 +122,7 @@ DroidWerk only runs `adb devices -l`, `adb shell getprop`, `fastboot devices` an
 | Command | What it does |
 |---|---|
 | `.venv\Scripts\python main.py` | Start with real USB, ADB and Fastboot discovery |
+| `.venv\Scripts\python tools\build_windows.py` | Build `dist/DroidWerk/DroidWerk.exe` and a zip (needs `requirements-build.txt`) |
 | `.venv\Scripts\python main.py --demo` | Start with simulated USB, ADB and Fastboot devices (no phone needed; window title shows `[DEMO DATA]`) |
 
 ### Developer setup
@@ -178,7 +195,7 @@ Engineering guarantees already enforced in v0.1:
 - Dry-run mode is **on by default**. Turning it off needs a confirmation, and only reboot operations can run live. Firmware flashing is plan-only.
 - Every operation is recorded as *succeeded* only after the device confirms the result (step 10).
 
-## Known limitations (v0.5)
+## Known limitations (v0.6)
 
 - USB discovery is **Windows-only**. Other platforms show a clear "not implemented" message.
 - Vendor ID ≠ phone brand: many MediaTek-based phones (for example Tecno and Infinix) report MediaTek's ID.
@@ -189,13 +206,14 @@ Engineering guarantees already enforced in v0.1:
 - Live firmware flashing and sideloading are intentionally disabled: DroidWerk shows the verified plan and points to the official tools.
 - Bootloop detection needs the app to watch the device for a few minutes (≥3 reconnects in 5 minutes).
 - Plugins claim brand-level support only. No individual model is listed as tested until it has been verified on hardware.
-- Real-hardware testing so far covers the USB backend. ADB/Fastboot parsing is covered by tests that use captured output.
+- Workspace backups cover DroidWerk's own data, not firmware files or phone data (use the official phone backup tools).
+- Real-hardware testing so far covers the USB backend and the packaged app start-up. ADB/Fastboot code paths are tested against captured command output. ADB/Fastboot parsing is covered by tests that use captured output.
 - The first scan uses PowerShell/CIM and typically takes 1–3 seconds.
 
 ## Roadmap
 
 Phase 1 Foundation ✅ → Phase 2 ADB/Fastboot ✅ → Phase 3 Firmware ✅ → Phase 4 Diagnostics and recovery ✅
-→ Phase 5 Plugins ✅ → Phase 6 Polish. Details: [docs/ROADMAP.md](docs/ROADMAP.md).
+→ Phase 5 Plugins ✅ → Phase 6 Polish ✅ → v1.0 after real-hardware verification. Details: [docs/ROADMAP.md](docs/ROADMAP.md).
 
 ## Contributing
 

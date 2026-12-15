@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import QUrl, Signal
 from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (
@@ -13,6 +15,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMessageBox,
     QPushButton,
     QSpinBox,
@@ -22,10 +25,11 @@ from PySide6.QtWidgets import (
 
 from app.communication.platform_tools import PLATFORM_TOOLS_URL
 from app.core.application import AppContext
+from app.core.backup_manager import BackupError
 from app.core.configuration import LOG_LEVELS
 from app.database.database import DatabaseError
 from app.ui.theme import PALETTE
-from app.ui.widgets import PageHeader
+from app.ui.widgets import PageHeader, caps_label
 
 
 class SettingsPanel(QWidget):
@@ -121,8 +125,10 @@ class SettingsPanel(QWidget):
         buttons.addWidget(self.status)
         buttons.addWidget(self.save_button)
         layout.addLayout(buttons)
+        layout.addWidget(self._build_backups())
         layout.addStretch(1)
         self.load()
+        self.refresh_backups()
 
     def load(self) -> None:
         """Copy current settings into the form."""
@@ -133,6 +139,140 @@ class SettingsPanel(QWidget):
         self.log_level.setCurrentText(s.log_level)
         self.tools_dir.setText(s.platform_tools_dir)
         self._show_tools()
+
+    # ------------------------------------------------------------------ backups
+    def _build_backups(self) -> QFrame:
+        card = QFrame()
+        card.setObjectName("Card")
+        box = QVBoxLayout(card)
+        box.setContentsMargins(20, 18, 20, 18)
+        box.setSpacing(10)
+        box.addWidget(caps_label("Workspace backups", "CardTitle"))
+        intro = QLabel(
+            "Backs up DroidWerk's database, history and reports (not firmware files). Restores "
+            "are verified and applied on the next start."
+        )
+        intro.setWordWrap(True)
+        intro.setObjectName("PageSubtitle")
+        box.addWidget(intro)
+        self.backup_list = QListWidget()
+        self.backup_list.setObjectName("Plain")
+        self.backup_list.setMaximumHeight(150)
+        box.addWidget(self.backup_list)
+        row = QHBoxLayout()
+        self.create_backup_button = QPushButton("Create backup")
+        self.create_backup_button.setProperty("primary", True)
+        self.create_backup_button.clicked.connect(self.create_backup)
+        self.verify_backup_button = QPushButton("Verify")
+        self.verify_backup_button.clicked.connect(self.verify_backup)
+        self.restore_backup_button = QPushButton("Restore on next start…")
+        self.restore_backup_button.clicked.connect(self.schedule_restore)
+        self.delete_backup_button = QPushButton("Delete…")
+        self.delete_backup_button.clicked.connect(self.delete_backup)
+        for b in (
+            self.create_backup_button,
+            self.verify_backup_button,
+            self.restore_backup_button,
+            self.delete_backup_button,
+        ):
+            row.addWidget(b)
+        row.addStretch(1)
+        box.addLayout(row)
+        self.backup_status = QLabel()
+        self.backup_status.setWordWrap(True)
+        self.backup_status.setObjectName("PageSubtitle")
+        box.addWidget(self.backup_status)
+        phone = QLabel(
+            "Phone data: use the official backup for your device (Google One backup in Android "
+            "Settings, Samsung Smart Switch, or your manufacturer's backup app) before any repair."
+        )
+        phone.setWordWrap(True)
+        phone.setObjectName("CardNote")
+        box.addWidget(phone)
+        return card
+
+    def refresh_backups(self) -> None:
+        """Re-list backups and the pending-restore state."""
+        manager = self._ctx.backup_manager
+        self._backups = manager.backups()
+        self.backup_list.clear()
+        for info in self._backups:
+            self.backup_list.addItem(
+                f"{info.created_at.replace('T', ' ')}  ·  v{info.app_version}  ·  "
+                f"{info.files} files  ·  {info.size / 1024:.0f} KB  ·  {info.path.name}"
+            )
+        pending = manager.pending_restore()
+        if pending is not None:
+            self.backup_status.setText(f"Restore scheduled for next start: {pending.name}")
+
+    def _selected_backup(self) -> Path | None:
+        row = self.backup_list.currentRow()
+        return self._backups[row].path if 0 <= row < len(self._backups) else None
+
+    def create_backup(self) -> None:
+        """Create a workspace backup now."""
+        try:
+            info = self._ctx.backup_manager.create(self._ctx.database)
+        except BackupError as exc:
+            self.backup_status.setText(str(exc))
+            return
+        self.refresh_backups()
+        self.backup_status.setText(f"Backup created: {info.path.name}")
+
+    def verify_backup(self) -> None:
+        """Check the selected backup against its manifest."""
+        path = self._selected_backup()
+        if path is None:
+            self.backup_status.setText("Select a backup first.")
+            return
+        try:
+            problems = self._ctx.backup_manager.verify(path)
+        except BackupError as exc:
+            problems = [str(exc)]
+        self.backup_status.setText(
+            "Backup verified: all checksums match."
+            if not problems
+            else "Problems: " + "; ".join(problems)
+        )
+
+    def schedule_restore(self) -> None:
+        """Schedule the selected backup to be restored on the next start."""
+        path = self._selected_backup()
+        if path is None:
+            self.backup_status.setText("Select a backup first.")
+            return
+        answer = QMessageBox.question(
+            self,
+            "Restore workspace",
+            f"Restore {path.name} the next time DroidWerk starts?\n\nThe current database is "
+            "kept as droidwerk.db.pre-restore.",
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        try:
+            self._ctx.backup_manager.schedule_restore(path)
+        except BackupError as exc:
+            self.backup_status.setText(str(exc))
+            return
+        self.refresh_backups()
+
+    def delete_backup(self) -> None:
+        """Permanently delete the selected backup after confirmation."""
+        path = self._selected_backup()
+        if path is None:
+            self.backup_status.setText("Select a backup first.")
+            return
+        answer = QMessageBox.warning(
+            self,
+            "Delete backup",
+            f"Permanently delete {path.name}? This cannot be undone.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer == QMessageBox.StandardButton.Yes:
+            self._ctx.backup_manager.delete(path)
+            self.refresh_backups()
+            self.backup_status.setText(f"Deleted {path.name}.")
 
     def _confirm_live(self) -> bool:
         """Ask before turning dry-run off."""

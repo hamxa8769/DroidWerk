@@ -188,6 +188,18 @@ class Database:
             except sqlite3.Error as exc:
                 raise DatabaseError(str(exc)) from exc
 
+    def backup_to(self, target: Path) -> None:
+        """Write a consistent snapshot of the live database to ``target`` (SQLite backup API)."""
+        with self._lock:
+            conn = self._require()
+            dest = sqlite3.connect(target)
+            try:
+                conn.backup(dest)
+            except sqlite3.Error as exc:
+                raise DatabaseError(f"Snapshot failed: {exc}") from exc
+            finally:
+                dest.close()
+
     def table_columns(self, table: str) -> list[str]:
         """Return column names of ``table`` (used by tests and diagnostics)."""
         if not table.isidentifier():

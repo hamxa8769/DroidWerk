@@ -16,6 +16,7 @@ from app.communication.platform_tools import PlatformTools, PlatformToolsLocator
 from app.communication.process import CommandRunner
 from app.communication.usb_manager import UsbBackend, UsbManager, default_backend
 from app.core.android_service import AndroidService
+from app.core.backup_manager import BackupError, BackupManager
 from app.core.configuration import AppPaths, Settings
 from app.core.device_manager import DeviceManager
 from app.core.logging_config import configure_logging, get_logger
@@ -64,6 +65,8 @@ class AppContext:
     report_generator: ReportGenerator
     operation_manager: OperationManager
     plugin_manager: PluginManager
+    backup_manager: BackupManager
+    startup_messages: list[str]
     tool_runner: CommandRunner | None = None
 
     def reload_platform_tools(self) -> PlatformTools:
@@ -97,6 +100,7 @@ def build_context(
     tools_locator: PlatformToolsLocator | None = None,
     tool_runner: CommandRunner | None = None,
     plugins_dir: Path | None = None,
+    assets_dir: Path | None = None,
 ) -> AppContext:
     """Create directories, logging, database and services.
 
@@ -108,13 +112,26 @@ def build_context(
         tools_locator: Override how adb/fastboot are found (tests, demos).
         tool_runner: Override the process runner for adb/fastboot (tests, demos).
         plugins_dir: Override the plugin folder (tests).
+        assets_dir: Where bundled assets live (differs from ``root`` in the packaged app).
 
     Raises:
         app.database.database.DatabaseError: if the database cannot be opened.
     """
-    paths = AppPaths.from_root(root)
+    paths = AppPaths.from_root(root, assets_dir)
     paths.ensure()
     configure_logging(paths.logs_dir, console=console_logging)
+
+    backup_manager = BackupManager(paths)
+    startup_messages: list[str] = []
+    if database_path is None:
+        try:
+            restored = backup_manager.apply_pending_restore()
+        except BackupError as exc:
+            log.warning("Restore skipped", extra={"ctx": {"error": str(exc)}})
+            startup_messages.append(str(exc))
+        else:
+            if restored:
+                startup_messages.append(restored)
 
     database = Database(database_path if database_path is not None else paths.database_file)
     database.open()
@@ -156,6 +173,8 @@ def build_context(
         report_generator=ReportGenerator(paths.reports_dir, diagnostics_repo),
         operation_manager=OperationManager(operations_repo, lambda: device_manager.android),
         plugin_manager=plugin_manager,
+        backup_manager=backup_manager,
+        startup_messages=startup_messages,
         tool_runner=tool_runner,
     )
     log.info(

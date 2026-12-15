@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer
-from PySide6.QtGui import QCloseEvent, QColor, QIcon, QTextCharFormat
+from PySide6.QtGui import QCloseEvent, QColor, QIcon, QKeySequence, QShortcut, QTextCharFormat
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QFrame,
@@ -125,6 +125,10 @@ class MainWindow(QMainWindow):
 
         self.nav.currentRowChanged.connect(self._on_nav_changed)
         self.nav.setCurrentRow(0)
+
+        self._install_shortcuts()
+        for message in ctx.startup_messages:
+            log.warning(message)
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.request_refresh)
@@ -314,6 +318,20 @@ class MainWindow(QMainWindow):
         if key == "history":
             self.history_panel.reload()
 
+    def _install_shortcuts(self) -> None:
+        """Ctrl+R refreshes; Ctrl+1 to Ctrl+9 open the nine pages."""
+        refresh = QShortcut(QKeySequence("Ctrl+R"), self)
+        refresh.activated.connect(self.request_refresh)
+        self._shortcuts = [refresh]
+        for index, (key, *_rest) in enumerate(NAVIGATION, start=1):
+            shortcut = QShortcut(QKeySequence(f"Ctrl+{index}"), self)
+            shortcut.activated.connect(lambda k=key: self.show_page(k))
+            self._shortcuts.append(shortcut)
+        for item_index, key in enumerate(self._nav_keys):
+            if key:
+                position = [k for k, *_ in NAVIGATION].index(key) + 1
+                self.nav.item(item_index).setToolTip(f"Ctrl+{position}")
+
     def _run_from_tools(self, op: object, identity: object) -> None:
         """Open Flash & Recovery and start an operation chosen on the Manufacturer Tools page."""
         self.show_page("recovery")
@@ -360,6 +378,11 @@ class MainWindow(QMainWindow):
         self.firmware_panel.set_identities(outcome.identities)
         self._ctx.diagnostics_service.observe(outcome)
         self.diagnostics_panel.set_outcome(outcome)
+        auto = self._ctx.diagnostics_service.run(outcome, self._ctx.tools)
+        recs = auto.recommendations
+        self.dashboard.show_diagnosis(
+            auto.worst.label, len(auto.findings), recs[0] if recs else None
+        )
         self.recovery_panel.set_identities(outcome.identities)
         self.tools_panel.set_identities(outcome.identities)
         self.device_panel.update_scan(outcome)

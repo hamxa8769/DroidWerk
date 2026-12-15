@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtWidgets import (
     QAbstractItemView,
+    QFileDialog,
     QHeaderView,
     QLabel,
     QPushButton,
@@ -14,6 +17,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.core.application import AppContext
+from app.core.history_export import export_history_csv
 from app.database.database import DatabaseError
 from app.ui.widgets import PageHeader, caps_label
 
@@ -46,6 +50,9 @@ class HistoryPanel(QWidget):
         )
         reload_button = QPushButton("Reload")
         reload_button.clicked.connect(self.reload)
+        export_button = QPushButton("Export CSV…")
+        export_button.clicked.connect(self.export_csv)
+        header.action_row.addWidget(export_button)
         header.action_row.addWidget(reload_button)
         layout.addWidget(header)
 
@@ -60,6 +67,23 @@ class HistoryPanel(QWidget):
         self.message.setObjectName("PageSubtitle")
         layout.addWidget(self.message)
         self.reload()
+
+    def export_csv(self, target: Path | None = None) -> Path | None:
+        """Export history to CSV (asks for a file name when ``target`` is not given)."""
+        if target is None:
+            name, _ = QFileDialog.getSaveFileName(
+                self, "Export repair history", "droidwerk-history.csv", "CSV files (*.csv)"
+            )
+            if not name:
+                return None
+            target = Path(name)
+        try:
+            n_dev, n_ops = export_history_csv(target, self._ctx.devices, self._ctx.operations)
+        except (OSError, DatabaseError) as exc:
+            self.message.setText(f"Export failed: {exc}")
+            return None
+        self.message.setText(f"Exported {n_dev} sightings and {n_ops} operations to {target}")
+        return target
 
     def reload(self) -> None:
         """Re-read both tables from the database."""
@@ -94,8 +118,4 @@ class HistoryPanel(QWidget):
                 ]
             ):
                 self.operations.setItem(row, col, QTableWidgetItem(value))
-        self.message.setText(
-            "No device operations yet: operations are introduced in Phase 4."
-            if not operations
-            else ""
-        )
+        self.message.setText("No device operations recorded yet." if not operations else "")

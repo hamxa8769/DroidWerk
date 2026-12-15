@@ -51,8 +51,18 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] Plugin contract test framework and authoring guide (docs/PLUGINS.md)
 - [x] Plugin Manager and Manufacturer Tools pages
 
-## Phase 6: Polish
+## ✅ Phase 6: Polish (v0.6.0)
 
-- [ ] Firmware catalogue, backup management, automated recommendations
-- [ ] Installer (PyInstaller / MSIX), auto-update check
-- [ ] Accessibility and keyboard-navigation pass
+- [x] Operation history with CSV export
+- [x] Firmware catalogue search
+- [x] Workspace backup management (create, verify, delete, restore on next start)
+- [x] Automated diagnostic recommendations on the dashboard
+- [x] Windows package (PyInstaller) and release workflow
+- [x] Keyboard shortcuts (Ctrl+R, Ctrl+1…9)
+
+## v1.0: Production readiness for the supported scope
+
+- [ ] Verify ADB identification, reboot operations and diagnostics on real phones (at least one per plugin brand)
+- [ ] Record tested models in each plugin's `tested_models`
+- [ ] Enable live OTA sideload / factory-image flashing only after hardware verification
+- [ ] Code signing for the Windows package

@@ -209,6 +209,13 @@ class DashboardPage(QWidget):
         if outcome.recorded:
             self.refresh_storage()
 
+    def show_diagnosis(self, worst: str, count: int, top: str | None) -> None:
+        """Show the latest automatic diagnosis on the Diagnostics card."""
+        self.cards["diagnostics"].set_value(
+            f"{worst.capitalize()} · {count} finding{'s' if count != 1 else ''}",
+            top or "No action needed",
+        )
+
     def _apply_identity(self, outcome: RefreshOutcome) -> None:
         """Overlay confirmed ADB/Fastboot facts on the hero and cards."""
         model, android = self.cards["model"], self.cards["android"]

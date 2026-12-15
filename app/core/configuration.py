@@ -28,8 +28,8 @@ class AppPaths:
     assets_dir: Path
 
     @classmethod
-    def from_root(cls, root: Path) -> AppPaths:
-        """Build the standard layout below ``root``."""
+    def from_root(cls, root: Path, assets_dir: Path | None = None) -> AppPaths:
+        """Build the standard layout below ``root`` (assets may live elsewhere when packaged)."""
         root = root.resolve()
         data = root / "data"
         return cls(
@@ -40,7 +40,7 @@ class AppPaths:
             reports_dir=data / "reports",
             logs_dir=root / "logs",
             database_file=data / "droidwerk.db",
-            assets_dir=root / "assets",
+            assets_dir=assets_dir or root / "assets",
         )
 
     def ensure(self) -> None:

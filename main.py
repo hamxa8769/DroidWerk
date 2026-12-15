@@ -13,6 +13,19 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+FROZEN = bool(getattr(sys, "frozen", False))
+#: Bundled read-only files (assets, plugins). In the packaged app this is PyInstaller's folder.
+BUNDLE = Path(getattr(sys, "_MEIPASS", ROOT))
+
+
+def data_root() -> Path:
+    """Writable folder for the database, logs, firmware and reports."""
+    if FROZEN:
+        import os
+
+        base = os.environ.get("LOCALAPPDATA") or str(Path.home())
+        return Path(base) / "DroidWerk"
+    return ROOT
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -44,15 +57,15 @@ def main(argv: list[str] | None = None) -> int:
     app.setOrganizationName(APP_NAME)
     app.setStyle("Fusion")
     app.setStyleSheet(stylesheet())
-    icon_file = ROOT / "assets" / "branding" / "droidwerk.ico"
-    icon = str(icon_file if icon_file.exists() else ROOT / "assets" / "branding" / "logo.svg")
+    icon_file = BUNDLE / "assets" / "branding" / "droidwerk.ico"
+    icon = str(icon_file if icon_file.exists() else BUNDLE / "assets" / "branding" / "logo.svg")
     app.setWindowIcon(QIcon(icon))
 
     try:
         from app.core.demo import demo_context_kwargs
 
         extra = demo_context_kwargs() if args.demo else {}
-        ctx = build_context(ROOT, **extra)
+        ctx = build_context(data_root(), assets_dir=BUNDLE / "assets", **extra)
     except DatabaseError as exc:
         QMessageBox.critical(None, APP_NAME, f"The database could not be opened:\n\n{exc}")
         return 1
