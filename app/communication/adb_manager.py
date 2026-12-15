@@ -1,13 +1,16 @@
 """Read-only ADB communication through Google's official ``adb`` binary.
 
-Only two commands are used:
+Commands used:
 
 * ``adb devices -l``: list devices and their authorisation state
 * ``adb -s <serial> shell getprop``: read system properties
+* ``adb -s <serial> shell dumpsys battery``: read the battery level (read-only)
+* ``adb -s <serial> reboot [recovery|bootloader|fastboot]``: the only state-changing command,
+  run exclusively by the operation manager after the 10-step safety workflow
 
-Nothing here writes to a device, installs anything, reboots or changes settings. Only an
-allow-list of identity properties (:data:`IDENTITY_PROPS`) is kept, so serial-number and
-account-related properties are dropped as soon as they are parsed.
+Nothing here installs, flashes, wipes or changes settings. Only an allow-list of identity
+properties (:data:`IDENTITY_PROPS`) is kept, so serial-number and account-related properties
+are dropped as soon as they are parsed.
 """
 
 from __future__ import annotations
@@ -96,6 +99,10 @@ _STATES = "|".join(
     if s.value != "unknown"
 )
 _DEVICE_LINE = re.compile(rf"^(?P<serial>\S+)\s+(?P<state>{_STATES})(?:\s*\([^)]*\))?(?P<rest>.*)$")
+#: Reboot targets accepted by ``adb reboot`` that DroidWerk may use ("" = normal system boot).
+ADB_REBOOT_TARGETS = ("", "recovery", "bootloader", "fastboot")
+_BATTERY_LEVEL = re.compile(r"^\s*level:\s*(\d+)\s*$", re.MULTILINE)
+
 _ATTR_KEY = re.compile(r"^[a-z_]+$")
 _PROP_LINE = re.compile(r"^\[(?P<key>[^\]]+)\]: \[(?P<value>.*)\]$")
 
@@ -216,3 +223,32 @@ class AdbManager:
         if not props:
             raise PlatformToolError("getprop returned no identity properties")
         return props
+
+    def battery_level(self, serial: str) -> int | None:
+        """Battery percentage from ``dumpsys battery``, or ``None`` if not reported."""
+        validate_serial(serial)
+        proc = self._run("-s", serial, "shell", "dumpsys", "battery")
+        if proc.returncode != 0:
+            return None
+        match = _BATTERY_LEVEL.search(proc.stdout)
+        return int(match.group(1)) if match else None
+
+    def reboot(self, serial: str, target: str = "") -> None:
+        """Reboot into ``target`` (one of :data:`ADB_REBOOT_TARGETS`).
+
+        Only the operation manager calls this, after confirmation.
+
+        Raises:
+            PlatformToolError: for an unknown target, a malformed serial or a failed command.
+        """
+        if target not in ADB_REBOOT_TARGETS:
+            raise PlatformToolError(f"Unsupported reboot target: {target!r}")
+        validate_serial(serial)
+        args = ["-s", serial, "reboot"] + ([target] if target else [])
+        proc = self._run(*args)
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            raise PlatformToolError(
+                f"adb reboot failed (code {proc.returncode})" + (f": {detail[0]}" if detail else "")
+            )
+        log.info("adb reboot sent", extra={"ctx": {"target": target or "system"}})

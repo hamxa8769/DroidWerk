@@ -190,6 +190,20 @@ class AndroidService:
         return cls(adb, fastboot)
 
     @property
+    def adb(self) -> AdbManager | None:
+        """The adb manager, if adb was found."""
+        return self._adb
+
+    @property
+    def fastboot(self) -> FastbootManager | None:
+        """The fastboot manager, if fastboot was found."""
+        return self._fastboot
+
+    def forget(self, serial: str) -> None:
+        """Drop cached identities for ``serial`` so the next poll re-reads it."""
+        self._cache = {k: v for k, v in self._cache.items() if k[1] != serial}
+
+    @property
     def adb_available(self) -> bool:
         """True when an adb manager is configured."""
         return self._adb is not None

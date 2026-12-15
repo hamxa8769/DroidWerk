@@ -197,5 +197,14 @@ def test_fastboot_module_has_no_write_commands() -> None:
     import app.communication.fastboot_manager as module
 
     source = inspect.getsource(module.FastbootManager)
-    for forbidden in ('"flash"', '"erase"', '"oem"', '"flashing"', '"boot"', '"reboot"'):
+    for forbidden in (
+        '"flash"',
+        '"erase"',
+        '"oem"',
+        '"flashing"',
+        '"boot"',
+        '"update"',
+        '"set_active"',
+        '"format"',
+    ):
         assert forbidden not in source

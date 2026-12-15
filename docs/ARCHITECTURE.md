@@ -154,9 +154,20 @@ erDiagram
   }
 ```
 
-## Operation safety sequence (Phase 4 contract)
+## Operation safety sequence
 
-Every future device operation must pass, in order: identify device → verify connection →
-validate compatibility → validate firmware source and integrity → check prerequisites →
-explain data loss → explicit user confirmation → execute → capture logs → verify result.
-An operation is recorded as `succeeded` only after step 10 confirms it.
+`app/core/operation_manager.py` implements the workflow every device operation must pass:
+identify device → verify connection → validate compatibility → validate firmware source and
+integrity → check prerequisites → explain data loss → explicit user confirmation → execute →
+capture logs → verify result. Steps 1-6 are a side-effect-free *preflight* that also feeds the
+confirmation dialog. An operation is recorded as `succeeded` only after step 10 confirms the
+result on the device. Dry runs stop after step 7 and are recorded as `dry-run:<key>`.
+Operations declare `live_supported`; the firmware plans set it to `False`, which forces a dry run.
+
+## Diagnostics
+
+`DiagnosticsService` combines rule sets in `app/diagnostics` (connection, boot, modem). Each rule
+returns `Finding(code, severity, category, detail, recommendation)` so the software vs. possible
+hardware distinction is explicit. `BootMonitor` keeps a connection timeline for bootloop
+detection. `ReportGenerator` writes redacted JSON and HTML reports and records them in the
+`diagnostics` table.

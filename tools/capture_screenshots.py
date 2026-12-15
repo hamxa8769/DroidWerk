@@ -36,6 +36,8 @@ PAGES = (
     ("dashboard", "dashboard"),
     ("devices", "device-manager"),
     ("firmware", "firmware-manager"),
+    ("diagnostics", "diagnostics"),
+    ("recovery", "flash-recovery"),
     ("settings", "settings"),
 )
 
@@ -73,7 +75,10 @@ def main_capture() -> int:
                 window.device_panel.android_table.selectRow(0)
             if key == "firmware":
                 window.firmware_panel.table.selectRow(0)
-            app.processEvents()
+            if key == "diagnostics":
+                window.diagnostics_panel.run_diagnosis()
+            for _ in range(3):
+                app.processEvents()
             path = OUT / f"{filename}.png"
             window.grab().save(str(path))
             print(f"wrote {path.relative_to(ROOT)}")

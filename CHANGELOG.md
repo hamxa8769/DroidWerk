@@ -6,6 +6,22 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+### Added
+- `OperationManager`: the 10-step safety workflow with preflight, confirmation, dry-run, cancellation, operation records and result verification.
+- `RebootOperation` (system, recovery, bootloader, fastbootd) via `adb reboot` / `fastboot reboot`, verified by waiting for the device to reappear in the expected mode.
+- `FactoryImageFlashPlan` and `OtaSideloadPlan`: verified-package, compatibility, downgrade, bootloader and attestation checks, with the official command sequence. Dry-run only.
+- Diagnostics: connection (drivers, code 43 cables, authorisation, preloader/EDL), boot (bootloop monitor, recovery/fastboot, boot completion, verified boot), modem (baseband, SIM; IMEI never read).
+- JSON + HTML report generator with redaction and de-duplicated recommendations.
+- Official recovery guides for Google, Samsung, Xiaomi, Motorola, OnePlus, OPPO/realme, vivo, Tecno/Infinix and generic devices; FRP, screen-lock, manufacturer-account, lost-device and activation guidance.
+- Ownership/backup/power attestations and an adb battery-level precheck.
+- Diagnostics and Flash & Recovery pages; dry-run can now be turned off (with confirmation).
+- 42 new tests (209 total).
+
+### Changed
+- adb/fastboot managers gained `reboot` (allow-listed targets) and `dumpsys battery`. The fastboot write-command guard test now allows only reboot.
+
 ## [0.3.0] - 2026-12-16
 
 ### Added

@@ -99,9 +99,9 @@ class DashboardPage(QWidget):
             ),
             "usb": StatCard("USB bus", "—", "", "usb"),
             "firmware": StatCard("Firmware library", "—", "Imported packages", "firmware"),
-            "operations": StatCard("Operations", "—", "Device operations · Phase 4", "flash"),
+            "operations": StatCard("Operations", "—", "Recorded operations", "flash"),
             "diagnostics": StatCard(
-                "Diagnostics", "Not run", "Diagnostics · Phase 4", "diagnostics", signal
+                "Diagnostics", "Not run", "Run from the Diagnostics page", "diagnostics", signal
             ),
         }
         for index, card in enumerate(self.cards.values()):

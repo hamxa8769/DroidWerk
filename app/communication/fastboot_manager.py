@@ -1,13 +1,14 @@
 """Read-only Fastboot communication through Google's official ``fastboot`` binary.
 
-Only two commands are used:
+Commands used:
 
 * ``fastboot devices``: list devices in bootloader or fastbootd mode
 * ``fastboot -s <serial> getvar all``: read bootloader variables
+* ``fastboot -s <serial> reboot [bootloader|recovery|fastboot]``: the only state-changing
+  command, run exclusively by the operation manager after the 10-step safety workflow
 
-No flash, erase, oem, flashing-unlock, boot or reboot command exists in this module. Write
-operations are out of scope until the Phase 4 safety workflow (verification, confirmation and
-dry-run) exists. Only allow-listed variables (:data:`IDENTITY_VARS`) are kept.
+No flash, erase, oem, flashing-unlock or boot-image command exists in this module (enforced by
+a test). Only allow-listed variables (:data:`IDENTITY_VARS`) are kept.
 """
 
 from __future__ import annotations
@@ -36,6 +37,9 @@ IDENTITY_VARS: tuple[str, ...] = (
     "slot-count",
     "is-userspace",
 )
+
+#: Reboot targets DroidWerk may use ("" = normal system boot).
+FASTBOOT_REBOOT_TARGETS = ("", "bootloader", "recovery", "fastboot")
 
 _DEVICE_LINE = re.compile(r"^(?P<serial>\S+)\s+(?P<mode>fastboot|fastbootd)\b")
 _VAR_LINE = re.compile(r"^\(bootloader\)\s+(?P<key>.+?):\s?(?P<value>.*)$")
@@ -128,3 +132,17 @@ class FastbootManager:
                 f"getvar returned no identity variables (code {proc.returncode})"
             )
         return values
+
+    def reboot(self, serial: str, target: str = "") -> None:
+        """Reboot into ``target`` (one of :data:`FASTBOOT_REBOOT_TARGETS`).
+
+        Only the operation manager calls this, after confirmation.
+        """
+        if target not in FASTBOOT_REBOOT_TARGETS:
+            raise PlatformToolError(f"Unsupported reboot target: {target!r}")
+        validate_serial(serial)
+        args = ["-s", serial, "reboot"] + ([target] if target else [])
+        proc = self._run(*args)
+        if proc.returncode != 0:
+            raise PlatformToolError(f"fastboot reboot failed (code {proc.returncode})")
+        log.info("fastboot reboot sent", extra={"ctx": {"target": target or "system"}})
