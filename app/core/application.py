@@ -10,6 +10,7 @@ import logging
 from dataclasses import dataclass
 from pathlib import Path
 
+import plugins
 from app.communication.connection_monitor import ConnectionMonitor
 from app.communication.platform_tools import PlatformTools, PlatformToolsLocator
 from app.communication.process import CommandRunner
@@ -19,6 +20,7 @@ from app.core.configuration import AppPaths, Settings
 from app.core.device_manager import DeviceManager
 from app.core.logging_config import configure_logging, get_logger
 from app.core.operation_manager import OperationManager
+from app.core.plugin_manager import PluginManager
 from app.database.database import Database
 from app.database.repositories import (
     DeviceRepository,
@@ -34,6 +36,9 @@ from app.diagnostics.service import DiagnosticsService
 from app.firmware.firmware_manager import FirmwareManager
 
 log = get_logger("app")
+
+#: Plugins ship with the code, independent of the data root.
+BUNDLED_PLUGINS_DIR = Path(plugins.__file__).resolve().parent
 
 
 @dataclass
@@ -58,6 +63,7 @@ class AppContext:
     diagnostics_service: DiagnosticsService
     report_generator: ReportGenerator
     operation_manager: OperationManager
+    plugin_manager: PluginManager
     tool_runner: CommandRunner | None = None
 
     def reload_platform_tools(self) -> PlatformTools:
@@ -72,6 +78,7 @@ class AppContext:
 
     def shutdown(self) -> None:
         """Release resources. Safe to call more than once."""
+        self.plugin_manager.shutdown_all()
         self.database.close()
         log.info("DroidWerk stopped")
 
@@ -89,6 +96,7 @@ def build_context(
     console_logging: bool = True,
     tools_locator: PlatformToolsLocator | None = None,
     tool_runner: CommandRunner | None = None,
+    plugins_dir: Path | None = None,
 ) -> AppContext:
     """Create directories, logging, database and services.
 
@@ -99,6 +107,7 @@ def build_context(
         console_logging: Also log to stderr.
         tools_locator: Override how adb/fastboot are found (tests, demos).
         tool_runner: Override the process runner for adb/fastboot (tests, demos).
+        plugins_dir: Override the plugin folder (tests).
 
     Raises:
         app.database.database.DatabaseError: if the database cannot be opened.
@@ -123,6 +132,9 @@ def build_context(
     locator = tools_locator or PlatformToolsLocator(paths.root)
     tools = locator.locate(settings.platform_tools_dir)
     device_manager = DeviceManager(monitor, devices, _android_service(tools, tool_runner))
+    plugin_repo = PluginRepository(database)
+    plugin_manager = PluginManager(plugins_dir or BUNDLED_PLUGINS_DIR, plugin_repo)
+    plugin_manager.load_all()
 
     ctx = AppContext(
         paths=paths,
@@ -132,7 +144,7 @@ def build_context(
         firmware=firmware_repo,
         operations=operations_repo,
         diagnostics=diagnostics_repo,
-        plugins=PluginRepository(database),
+        plugins=plugin_repo,
         settings_repo=settings_repo,
         usb=usb,
         monitor=monitor,
@@ -143,6 +155,7 @@ def build_context(
         diagnostics_service=DiagnosticsService(BootMonitor()),
         report_generator=ReportGenerator(paths.reports_dir, diagnostics_repo),
         operation_manager=OperationManager(operations_repo, lambda: device_manager.android),
+        plugin_manager=plugin_manager,
         tool_runner=tool_runner,
     )
     log.info(

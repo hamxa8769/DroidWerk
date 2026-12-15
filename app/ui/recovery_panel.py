@@ -327,8 +327,22 @@ class RecoveryPanel(QWidget):
         )
 
     def start_selected(self) -> None:
-        """Preflight, confirm (step 7) and run the selected operation in the background."""
-        op = self._operations[self.op_list.currentRow()]
+        """Start the operation highlighted in the list."""
+        self.start_operation(self._operations[self.op_list.currentRow()])
+
+    def select_identity(self, identity: object) -> None:
+        """Choose ``identity`` in the device selector, if present."""
+        for index, ident in enumerate(self._identities):
+            if ident is identity or (
+                isinstance(identity, AndroidIdentity)
+                and ident.serial == identity.serial
+                and ident.source == identity.source
+            ):
+                self.device_combo.setCurrentIndex(index)
+                return
+
+    def start_operation(self, op: DeviceOperation) -> None:
+        """Preflight, confirm (step 7) and run ``op`` in the background."""
         manager = self._ctx.operation_manager
         plan = manager.plan(op, self.build_context({"owner": True, "backup": True}))
         battery = check_battery(self.selected_identity(), self._ctx.device_manager.android)

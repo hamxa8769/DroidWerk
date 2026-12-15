@@ -38,6 +38,7 @@ PAGES = (
     ("firmware", "firmware-manager"),
     ("diagnostics", "diagnostics"),
     ("recovery", "flash-recovery"),
+    ("plugins", "plugin-manager"),
     ("settings", "settings"),
 )
 
@@ -75,6 +76,8 @@ def main_capture() -> int:
                 window.device_panel.android_table.selectRow(0)
             if key == "firmware":
                 window.firmware_panel.table.selectRow(0)
+            if key == "plugins":
+                window.plugin_panel.table.selectRow(8)
             if key == "diagnostics":
                 window.diagnostics_panel.run_diagnosis()
             for _ in range(3):

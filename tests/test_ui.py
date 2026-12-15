@@ -257,3 +257,38 @@ def test_confirm_dialog_blocks_failed_checks(qapp) -> None:  # type: ignore[no-u
     dialog = ConfirmDialog(bad_plan, RebootOperation("recovery"), "?")
     dialog.boxes["owner"].setChecked(True)
     assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+
+
+def test_plugin_panel_lists_and_toggles(window: MainWindow) -> None:
+    panel = window.plugin_panel
+    assert panel.table.rowCount() == 12
+    assert panel.summary.text() == "12/12 LOADED"
+    panel.table.selectRow(0)
+    first = panel.selected_state()
+    assert first is not None and first.loaded
+    assert "Supported operations" in panel.details.text() or "guidance" in panel.details.text()
+    panel.toggle_selected()
+    assert panel.selected_state().status == "disabled"  # type: ignore[union-attr]
+    panel.toggle_selected()
+    assert panel.selected_state().loaded  # type: ignore[union-attr]
+
+
+def test_tools_panel_matches_brand_and_routes_operation(window: MainWindow) -> None:
+    from app.core.android_service import AndroidIdentity
+
+    pixel = AndroidIdentity(
+        serial="S9",
+        source="adb",
+        state="device",
+        manufacturer="Google",
+        model="Pixel 7",
+        chipset="Google GS201",
+    )
+    started = []
+    window.recovery_panel.start_operation = lambda op: started.append(op)  # type: ignore[method-assign]
+    window.tools_panel.set_identities((pixel,))
+    names = [s.folder for s, _ in window.tools_panel.matched_states()]
+    assert names == ["google"]
+    assert window.tools_panel.cards.count() == 1
+    window._run_from_tools(object(), pixel)
+    assert window.current_page_key() == "recovery" and len(started) == 1

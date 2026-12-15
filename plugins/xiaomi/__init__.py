@@ -1,1 +1,1 @@
-"""xiaomi plugin. **Planned: Phase 5. Not implemented in v0.1.**"""
+"""Xiaomi, Redmi and POCO devices plugin."""
