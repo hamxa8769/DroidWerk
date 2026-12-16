@@ -14,13 +14,15 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] Settings persistence, dry-run safety mode
 - [x] Unit tests with mock devices, offscreen UI tests
 
-## Phase 2: Android communication
+## ✅ Phase 2: Android communication (v0.2.0)
 
-- [ ] Locate and validate Google SDK Platform-Tools (`adb`, `fastboot`), with version checks
-- [ ] `adb devices -l` and authorised-device handling (unauthorised and offline states)
-- [ ] Read-only properties: model, Android version, build, security patch
-- [ ] `fastboot devices` / `getvar` read-only identification
-- [ ] Match USB sightings to ADB/Fastboot serials, upgrading hints to confirmed facts
+- [x] Locate and validate Google SDK Platform-Tools (`adb`, `fastboot`), with version checks
+- [x] `adb devices -l` and authorised-device handling (unauthorised, offline, recovery, no-permissions)
+- [x] Read-only properties: model, Android version, build, security patch, chipset (allow-listed)
+- [x] `fastboot devices` / `getvar all` read-only identification
+- [x] Match USB sightings to ADB/Fastboot serials, upgrading hints to confirmed facts
+- [x] Settings: platform-tools folder with Browse / Detect
+- [ ] Verified on a real phone (needs platform-tools on the test machine)
 
 ## Phase 3: Firmware management
 

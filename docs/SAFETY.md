@@ -23,6 +23,16 @@ These capabilities are out of scope permanently. Pull requests adding them will 
 | Lost or stolen device | Google Find My Device / manufacturer service, plus a carrier report |
 | Corrupt software / bootloop | Official recovery mode, official firmware via the manufacturer's tool or service centre |
 
+## Device commands used (v0.2)
+
+| Tool | Commands | Effect on device |
+|---|---|---|
+| adb | `devices -l`, `-s <serial> shell getprop` | None (read-only) |
+| fastboot | `devices`, `-s <serial> getvar all` | None (read-only) |
+
+A test (`test_fastboot_module_has_no_write_commands`) fails if flash, erase, oem, boot or
+reboot commands appear in the Fastboot manager.
+
 ## Engineering rules
 
 1. Identify the device, verify the connection and validate compatibility before any action.

@@ -25,8 +25,14 @@ def qapp() -> QApplication:
 
 
 def _ctx(tmp_path: Path, backend: MockUsbBackend) -> AppContext:
+    from app.communication.platform_tools import PlatformToolsLocator
+
     return build_context(
-        tmp_path, usb_backend=backend, database_path=":memory:", console_logging=False
+        tmp_path,
+        usb_backend=backend,
+        database_path=":memory:",
+        console_logging=False,
+        tools_locator=PlatformToolsLocator(tmp_path, env={}, which=lambda _n: None),
     )
 
 
@@ -95,3 +101,37 @@ def test_widgets_validate_inputs(qapp) -> None:  # type: ignore[no-untyped-def]
         Badge("x", "rainbow")
     with pytest.raises(ValueError):
         PulseIndicator().set_state("dancing")
+
+
+def test_missing_platform_tools_are_explained(window: MainWindow) -> None:
+    window._on_refresh_finished(window._ctx.device_manager.refresh())
+    assert window.tools_chip.text() == "ADB · NOT FOUND"
+    assert "Platform-Tools" in window.device_panel.android_hint.text()
+    assert window.dashboard.cards["model"].value_text() == "Needs ADB"
+
+
+def test_demo_identity_is_shown(qapp, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from app.core.demo import demo_context_kwargs
+
+    ctx = build_context(
+        tmp_path, database_path=":memory:", console_logging=False, **demo_context_kwargs()
+    )
+    win = MainWindow(ctx)
+    win._on_refresh_finished(ctx.device_manager.refresh())
+    assert win.device_panel.android_table.rowCount() == 3
+    assert win.dashboard.hero.title.text() == "Demo Phone X1"
+    assert win.dashboard.cards["model"].value_text() == "Demo Phone X1"
+    assert win.dashboard.cards["android"].value_text() == "Android 14"
+    assert win.tools_chip.text() == "ADB 35.0.2"
+    win.device_panel.android_table.selectRow(0)
+    assert "Identifier: <serial:" in win.device_panel.details_text.text()
+    assert "DEMO0000SERIAL01" not in win.device_panel.details_text.text()
+    win.close()
+    ctx.shutdown()
+
+
+def test_settings_detect_tools_uses_folder(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    window.settings_panel.tools_dir.setText(str(tmp_path / "nowhere"))
+    window.settings_panel.detect_tools()
+    assert window._ctx.settings.platform_tools_dir == str(tmp_path / "nowhere")
+    assert "not found" in window.settings_panel.tools_status.text()

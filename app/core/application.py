@@ -11,7 +11,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from app.communication.connection_monitor import ConnectionMonitor
+from app.communication.platform_tools import PlatformTools, PlatformToolsLocator
+from app.communication.process import CommandRunner
 from app.communication.usb_manager import UsbBackend, UsbManager, default_backend
+from app.core.android_service import AndroidService
 from app.core.configuration import AppPaths, Settings
 from app.core.device_manager import DeviceManager
 from app.core.logging_config import configure_logging, get_logger
@@ -44,6 +47,15 @@ class AppContext:
     usb: UsbManager
     monitor: ConnectionMonitor
     device_manager: DeviceManager
+    tools_locator: PlatformToolsLocator
+    tools: PlatformTools
+    tool_runner: CommandRunner | None = None
+
+    def reload_platform_tools(self) -> PlatformTools:
+        """Locate adb/fastboot again (after the folder setting changes) and rewire services."""
+        self.tools = self.tools_locator.locate(self.settings.platform_tools_dir)
+        self.device_manager.set_android_service(_android_service(self.tools, self.tool_runner))
+        return self.tools
 
     def apply_log_level(self) -> None:
         """Push the current ``settings.log_level`` to the logger tree."""
@@ -55,11 +67,19 @@ class AppContext:
         log.info("DroidWerk stopped")
 
 
+def _android_service(tools: PlatformTools, runner: CommandRunner | None) -> AndroidService | None:
+    if not (tools.adb or tools.fastboot):
+        return None
+    return AndroidService.from_tools(tools, runner=runner)
+
+
 def build_context(
     root: Path,
     usb_backend: UsbBackend | None = None,
     database_path: Path | str | None = None,
     console_logging: bool = True,
+    tools_locator: PlatformToolsLocator | None = None,
+    tool_runner: CommandRunner | None = None,
 ) -> AppContext:
     """Create directories, logging, database and services.
 
@@ -68,6 +88,8 @@ def build_context(
         usb_backend: Override the discovery backend (tests, demos).
         database_path: Override the SQLite location (``":memory:"`` for tests).
         console_logging: Also log to stderr.
+        tools_locator: Override how adb/fastboot are found (tests, demos).
+        tool_runner: Override the process runner for adb/fastboot (tests, demos).
 
     Raises:
         app.database.database.DatabaseError: if the database cannot be opened.
@@ -86,6 +108,8 @@ def build_context(
     usb = UsbManager(usb_backend or default_backend())
     monitor = ConnectionMonitor(usb)
     devices = DeviceRepository(database)
+    locator = tools_locator or PlatformToolsLocator(paths.root)
+    tools = locator.locate(settings.platform_tools_dir)
 
     ctx = AppContext(
         paths=paths,
@@ -99,10 +123,19 @@ def build_context(
         settings_repo=settings_repo,
         usb=usb,
         monitor=monitor,
-        device_manager=DeviceManager(monitor, devices),
+        device_manager=DeviceManager(monitor, devices, _android_service(tools, tool_runner)),
+        tools_locator=locator,
+        tools=tools,
+        tool_runner=tool_runner,
     )
     log.info(
         "DroidWerk started",
-        extra={"ctx": {"usb_backend": usb.backend_name, "dry_run": settings.dry_run}},
+        extra={
+            "ctx": {
+                "usb_backend": usb.backend_name,
+                "platform_tools": tools.summary(),
+                "dry_run": settings.dry_run,
+            }
+        },
     )
     return ctx

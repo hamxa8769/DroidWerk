@@ -1,4 +1,4 @@
-"""Device Manager page: live USB device list with vendor, mode and driver hints."""
+"""Device Manager page: confirmed ADB/Fastboot devices plus the raw USB bus."""
 
 from __future__ import annotations
 
@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
     QFrame,
+    QHBoxLayout,
     QHeaderView,
     QLabel,
     QPushButton,
@@ -17,58 +18,142 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.communication.platform_tools import PLATFORM_TOOLS_URL, PlatformTools
 from app.communication.usb_manager import UsbDevice
+from app.core.android_service import AndroidIdentity
 from app.core.device_manager import RefreshOutcome
 from app.core.logging_config import mask_identifier
 from app.ui.theme import PALETTE
 from app.ui.widgets import Badge, PageHeader, caps_label
 
 COLUMNS = ["DEVICE", "VENDOR HINT", "VID:PID", "MODE HINT", "DRIVER", "IDENTIFIER"]
+ANDROID_COLUMNS = [
+    "DEVICE",
+    "STATE",
+    "ANDROID",
+    "SECURITY PATCH",
+    "CHIPSET",
+    "SOURCE",
+    "IDENTIFIER",
+]
+
+_STATE_COLORS = {
+    "device": PALETTE["success"],
+    "recovery": PALETTE["signal"],
+    "fastboot": PALETTE["accent"],
+    "fastbootd": PALETTE["accent"],
+}
+
+
+def _make_table(headers: list[str]) -> QTableWidget:
+    table = QTableWidget(0, len(headers))
+    table.setHorizontalHeaderLabels(headers)
+    table.verticalHeader().setVisible(False)
+    table.setAlternatingRowColors(True)
+    table.setShowGrid(False)
+    table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
+    table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+    table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
+    head = table.horizontalHeader()
+    head.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
+    head.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+    return table
+
+
+def describe_identity(identity: AndroidIdentity) -> str:
+    """Multi-line, already-masked description for the details card."""
+    rows = [
+        ("Device", identity.display_name),
+        ("Source / state", f"{identity.source} · {identity.state}"),
+        ("Manufacturer", identity.manufacturer),
+        ("Brand", identity.brand),
+        ("Model", identity.model),
+        ("Codename", identity.codename),
+        (
+            "Android",
+            f"{identity.android_version} (SDK {identity.sdk})"
+            if identity.android_version
+            else None,
+        ),
+        ("Build", identity.build_display or identity.build_id),
+        ("Security patch", identity.security_patch),
+        ("Chipset", identity.chipset),
+        ("Baseband", identity.baseband),
+        ("Bootloader", identity.bootloader_version),
+        (
+            "Bootloader unlocked",
+            None
+            if identity.bootloader_unlocked is None
+            else ("yes" if identity.bootloader_unlocked else "no"),
+        ),
+        ("Active slot", identity.current_slot),
+        ("Identifier", identity.masked_serial),
+    ]
+    text = "\n".join(f"{label}: {value}" for label, value in rows if value)
+    if identity.guidance:
+        text += f"\n\n⚠  {identity.guidance}"
+    return text
 
 
 class DevicePanel(QWidget):
-    """Table of USB devices. Emits ``refresh_requested`` when the user asks for a rescan."""
+    """Shows Android identities and USB devices. Emits ``refresh_requested`` on Refresh."""
 
     refresh_requested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._devices: list[UsbDevice] = []
+        self._identities: list[AndroidIdentity] = []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 28, 32, 28)
         layout.setSpacing(12)
 
         header = PageHeader(
             "Device Manager",
-            "USB devices reported by Windows. Vendor and mode are hints from USB IDs and "
-            "driver names; confirmed identification over ADB/Fastboot arrives in Phase 2.",
-            eyebrow="USB bus",
+            "Confirmed identification comes from the device over ADB or Fastboot (read-only). "
+            "The USB bus below shows Windows' view, where vendor and mode are only hints.",
+            eyebrow="Devices",
         )
         self.status_badge = Badge("Waiting", "muted")
-        self.android_only = QCheckBox("Android candidates only")
-        self.android_only.setChecked(True)
-        self.android_only.toggled.connect(self._render)
         self.refresh_button = QPushButton("Refresh")
         self.refresh_button.setProperty("primary", True)
         self.refresh_button.clicked.connect(self.refresh_requested.emit)
         header.action_row.addWidget(self.status_badge)
-        header.action_row.addWidget(self.android_only)
         header.action_row.addWidget(self.refresh_button)
         layout.addWidget(header)
 
-        self.table = QTableWidget(0, len(COLUMNS))
-        self.table.setHorizontalHeaderLabels(COLUMNS)
-        self.table.verticalHeader().setVisible(False)
-        self.table.setAlternatingRowColors(True)
-        self.table.setShowGrid(False)
-        self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
-        self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
-        head = self.table.horizontalHeader()
-        head.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
-        head.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
+        # ---- Android devices (ADB / Fastboot)
+        android_head = QHBoxLayout()
+        android_head.addWidget(caps_label("Android devices · ADB / Fastboot"))
+        android_head.addStretch(1)
+        self.tools_badge = Badge("PLATFORM-TOOLS · CHECKING", "muted")
+        android_head.addWidget(self.tools_badge)
+        layout.addLayout(android_head)
+
+        self.android_table = _make_table(ANDROID_COLUMNS)
+        self.android_table.setMinimumHeight(120)
+        self.android_table.itemSelectionChanged.connect(self._show_android_details)
+        layout.addWidget(self.android_table, 1)
+        self.android_hint = QLabel()
+        self.android_hint.setObjectName("PageSubtitle")
+        self.android_hint.setWordWrap(True)
+        self.android_hint.setOpenExternalLinks(True)
+        layout.addWidget(self.android_hint)
+
+        # ---- USB bus
+        usb_head = QHBoxLayout()
+        usb_head.addWidget(caps_label("USB bus · Windows Plug and Play"))
+        usb_head.addStretch(1)
+        self.android_only = QCheckBox("Android candidates only")
+        self.android_only.setChecked(True)
+        self.android_only.toggled.connect(self._render)
+        usb_head.addWidget(self.android_only)
+        layout.addLayout(usb_head)
+
+        self.table = _make_table(COLUMNS)
+        self.table.setMinimumHeight(110)
         self.table.itemSelectionChanged.connect(self._show_details)
-        layout.addWidget(self.table, 2)
+        layout.addWidget(self.table, 1)
 
         self.empty_label = QLabel()
         self.empty_label.setObjectName("PageSubtitle")
@@ -78,45 +163,104 @@ class DevicePanel(QWidget):
 
         details = QFrame()
         details.setObjectName("Card")
-        details.setMinimumHeight(170)
+        details.setMinimumHeight(150)
         details_layout = QVBoxLayout(details)
         details_layout.setContentsMargins(16, 12, 16, 12)
-        title = caps_label("Details", "CardTitle")
-        self.details_text = QLabel("Select a device to see its USB interfaces.")
+        details_layout.addWidget(caps_label("Details", "CardTitle"))
+        self.details_text = QLabel("Select a device to see its details.")
         self.details_text.setWordWrap(True)
         self.details_text.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
-        details_layout.addWidget(title)
         details_layout.addWidget(self.details_text)
-        layout.addWidget(details, 1)
+        details_layout.addStretch(1)
+        layout.addWidget(details)
 
+    # ---------------------------------------------------------------- public API
     def set_busy(self, busy: bool) -> None:
         """Disable the refresh button while a scan runs."""
         self.refresh_button.setEnabled(not busy)
-        self.refresh_button.setText("Scanning..." if busy else "Refresh")
+        self.refresh_button.setText("Scanning…" if busy else "Refresh")
+
+    def set_tools(self, tools: PlatformTools) -> None:
+        """Show which platform-tools are available."""
+        if tools.adb or tools.fastboot:
+            self.tools_badge.update_badge(tools.summary().upper(), "info")
+        else:
+            self.tools_badge.update_badge("PLATFORM-TOOLS · NOT FOUND", "warning")
+        self._render_android()
 
     def update_scan(self, outcome: RefreshOutcome) -> None:
-        """Show a new scan result."""
+        """Show a new refresh result."""
+        self._identities = list(outcome.identities)
+        if outcome.android is not None:
+            self._android_errors = list(outcome.android.errors)
+            self._tools_missing = False
+        else:
+            self._android_errors = []
+            self._tools_missing = True
+        self._render_android()
+
         scan = outcome.scan
+        confirmed = len(self._identities)
         if not scan.success:
-            self.status_badge.update_badge("Scan failed", "danger")
+            self.status_badge.update_badge("USB scan failed", "danger")
             self.empty_label.setText(f"USB discovery failed: {scan.error}")
             self.empty_label.setVisible(True)
-            # Keep the previous rows visible but make clear they may be stale.
-            self.table.setEnabled(False)
+            self.table.setEnabled(False)  # previous rows may be stale
             return
         self.table.setEnabled(True)
         self._devices = list(scan.devices)
-        count = len(scan.android_devices)
-        self.status_badge.update_badge(
-            f"{count} Android candidate(s)", "success" if count else "muted"
-        )
+        candidates = len(scan.android_devices)
+        if confirmed:
+            self.status_badge.update_badge(f"{confirmed} identified", "success")
+        else:
+            self.status_badge.update_badge(
+                f"{candidates} Android candidate(s)", "info" if candidates else "muted"
+            )
         self._render()
 
     def visible_devices(self) -> list[UsbDevice]:
-        """Devices currently shown, after the Android-only filter."""
+        """USB devices currently shown, after the Android-only filter."""
         if self.android_only.isChecked():
             return [d for d in self._devices if d.is_android_candidate]
         return list(self._devices)
+
+    # ---------------------------------------------------------------- rendering
+    def _render_android(self) -> None:
+        identities = self._identities
+        self.android_table.setRowCount(len(identities))
+        for row, ident in enumerate(identities):
+            values = [
+                ident.display_name,
+                ident.state,
+                ident.android_version or "—",
+                ident.security_patch or "—",
+                ident.chipset or "—",
+                ident.source,
+                ident.masked_serial,
+            ]
+            for col, value in enumerate(values):
+                item = QTableWidgetItem(value)
+                if col == 1:
+                    item.setForeground(QColor(_STATE_COLORS.get(ident.state, PALETTE["warning"])))
+                self.android_table.setItem(row, col, item)
+
+        if getattr(self, "_tools_missing", False):
+            self.android_hint.setText(
+                "ADB/Fastboot not found. Install Google's "
+                f"<a style='color:{PALETTE['accent']}' href='{PLATFORM_TOOLS_URL}'>"
+                "SDK Platform-Tools</a> and choose its folder in Settings."
+            )
+        elif getattr(self, "_android_errors", []):
+            self.android_hint.setText("Problem: " + "; ".join(self._android_errors))
+        elif not identities:
+            self.android_hint.setText(
+                "No device over ADB or Fastboot. Enable Developer options → USB debugging on "
+                "the phone, connect it, and accept the authorisation prompt."
+            )
+        else:
+            guidance = [i.guidance for i in identities if i.guidance]
+            self.android_hint.setText("⚠  " + guidance[0] if guidance else "")
+        self.android_hint.setVisible(bool(self.android_hint.text()))
 
     def _render(self) -> None:
         devices = self.visible_devices()
@@ -145,19 +289,23 @@ class DevicePanel(QWidget):
         else:
             self.empty_label.setVisible(True)
             self.empty_label.setText(
-                "No Android devices detected. Connect a phone with a data cable, unlock it, "
-                "and choose File Transfer or enable USB debugging."
+                "No Android-candidate USB devices. Connect a phone with a data cable and unlock it."
                 if self.android_only.isChecked()
                 else "No USB devices reported."
             )
-        self._show_details()
+
+    def _show_android_details(self) -> None:
+        rows = self.android_table.selectionModel().selectedRows()
+        if rows and rows[0].row() < len(self._identities):
+            self.table.clearSelection()
+            self.details_text.setText(describe_identity(self._identities[rows[0].row()]))
 
     def _show_details(self) -> None:
         rows = self.table.selectionModel().selectedRows()
         devices = self.visible_devices()
         if not rows or rows[0].row() >= len(devices):
-            self.details_text.setText("Select a device to see its USB interfaces.")
             return
+        self.android_table.clearSelection()
         d = devices[rows[0].row()]
         interfaces = (
             "\n".join(

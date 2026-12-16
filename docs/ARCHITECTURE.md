@@ -24,11 +24,18 @@ flowchart TB
     UB --> WPB[WindowsPnpBackend]
     UB --> MB[MockUsbBackend]
   end
+  subgraph Android["Android identification"]
+    AS[AndroidService] --> ADBM[AdbManager]
+    AS --> FBM[FastbootManager]
+    LOC[PlatformToolsLocator] -.finds.-> ADBM
+    LOC -.finds.-> FBM
+  end
   subgraph Data["Data · app/database"]
     DB[(SQLite)] --- REPO[Repositories]
   end
   RUN -->|worker thread| DM
   DM --> CM
+  DM --> AS
   DM --> REPO
   CFG --> REPO
 ```
@@ -39,7 +46,7 @@ flowchart TB
 |---|---|---|---|
 | Presentation | `app/ui` | Pages, theme, widgets. Never touches devices or SQL directly. | v0.1 |
 | Application services | `app/core` | Wiring, settings, logging, device coordination. Phase 4 adds the operation manager. | v0.1 |
-| Communication | `app/communication` | USB discovery and monitoring. Phase 2 adds ADB/Fastboot. | v0.1 (USB) |
+| Communication | `app/communication` | USB discovery and monitoring, platform-tools locator, read-only ADB and Fastboot. | v0.2 |
 | Firmware | `app/firmware` | Import, checksum, compatibility. | Phase 3 |
 | Diagnostics / Recovery | `app/diagnostics`, `app/recovery` | Software-fault diagnosis and official recovery guidance. | Phase 4 |
 | Plugins | `plugins/` | Brand and chipset specific logic behind `DevicePlugin`. | Phase 5 |
@@ -58,7 +65,18 @@ entries to their parent's VID:PID.
 
 **Hints, not claims.** USB vendor IDs often identify the chipset maker rather than the phone
 brand, so the UI labels them *vendor hint* and *mode hint*. Model and Android version stay
-"Needs ADB" until Phase 2 can read them from the device.
+"Needs ADB" until the device itself reports them.
+
+**Read-only Android identification.** `AdbManager` runs only `devices -l` and
+`shell getprop`, and `FastbootManager` runs only `devices` and `getvar all`. Commands are argument
+lists (no shell), serials are validated against adb's character set, and parsed output passes an
+allow-list (`IDENTITY_PROPS`, `IDENTITY_VARS`), so `ro.serialno` and account data are dropped
+immediately. `AndroidService` reads properties once per *(source, serial, state)*, so an
+authorisation change triggers a fresh read while normal polling only lists devices. A failed
+listing keeps the last known devices, and a failed property read is retried on the next poll.
+
+**Confirmed vs. hint history.** When a USB device's serial matches an ADB/Fastboot identity,
+only the confirmed record is stored. Transient states such as `unauthorized` are not recorded.
 
 **Errors as values.** `UsbManager.scan()` never raises. It returns `UsbScanResult(success,
 error, ...)`. `ConnectionMonitor` keeps the previous device set when a scan fails, so a
