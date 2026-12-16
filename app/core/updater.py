@@ -15,6 +15,7 @@ Flow: **check** → **download** → **verify** → **install side-by-side** →
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -127,14 +128,14 @@ class UrllibClient:
         """GET JSON."""
         with self._open(url, headers) as response:
             try:
-                return json.loads(response.read(2_000_000).decode("utf-8"))
+                return json.loads(self._read(response, 2_000_000).decode("utf-8"))
             except (ValueError, UnicodeDecodeError) as exc:
                 raise UpdateError(f"Unexpected response: {exc}") from exc
 
     def get_text(self, url: str, headers: dict[str, str]) -> str:
         """GET small text."""
         with self._open(url, headers) as response:
-            return response.read(64_000).decode("utf-8", errors="replace")
+            return self._read(response, 64_000).decode("utf-8", errors="replace")
 
     def download(
         self,
@@ -151,13 +152,25 @@ class UrllibClient:
             while True:
                 if cancel is not None:
                     cancel.raise_if_cancelled()
-                chunk = response.read(CHUNK_SIZE)
+                chunk = self._read(response, CHUNK_SIZE)
                 if not chunk:
                     break
                 out.write(chunk)
                 done += len(chunk)
                 if progress is not None:
                     progress(done, total)
+            if total and done != total:
+                raise UpdateError(f"Download incomplete ({done} of {total} bytes). Try again.")
+
+    @staticmethod
+    def _read(response: Any, size: int) -> bytes:
+        """Read from a response, turning network failures into :class:`UpdateError`."""
+        try:
+            return bytes(response.read(size))
+        except (TimeoutError, OSError, http.client.HTTPException) as exc:
+            raise UpdateError(
+                f"Download interrupted ({type(exc).__name__}). Check the connection and try again."
+            ) from exc
 
 
 @dataclass(frozen=True)

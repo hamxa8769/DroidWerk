@@ -221,3 +221,52 @@ def test_safe_extract_blocks_traversal(tmp_path: Path) -> None:
     with pytest.raises(UpdateError, match="Unsafe path"):
         safe_extract(evil, tmp_path / "out")
     assert not (tmp_path / "outside.txt").exists()
+
+
+# ---------------------------------------------------------------- real client error handling
+class _Response:
+    def __init__(self, chunks: list[bytes | Exception], length: int) -> None:
+        self._chunks, self.headers = chunks, {"Content-Length": str(length)}
+
+    def read(self, size: int) -> bytes:
+        item = self._chunks.pop(0) if self._chunks else b""
+        if isinstance(item, Exception):
+            raise item
+        return item
+
+    def __enter__(self):  # type: ignore[no-untyped-def]
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        return None
+
+
+def test_urllib_client_wraps_timeouts_and_short_downloads(tmp_path: Path, monkeypatch) -> None:  # type: ignore[no-untyped-def]
+    from app.core.updater import UrllibClient
+
+    client = UrllibClient()
+    monkeypatch.setattr(
+        client, "_open", lambda url, headers: _Response([b"abc", TimeoutError("slow")], 10)
+    )
+    with pytest.raises(UpdateError, match="interrupted"):
+        client.download("https://x", {}, tmp_path / "a", None, None)
+    monkeypatch.setattr(client, "_open", lambda url, headers: _Response([b"abc"], 10))
+    with pytest.raises(UpdateError, match="incomplete"):
+        client.download("https://x", {}, tmp_path / "b", None, None)
+    monkeypatch.setattr(client, "_open", lambda url, headers: _Response([OSError("reset")], 0))
+    with pytest.raises(UpdateError, match="interrupted"):
+        client.get_text("https://x", {})
+    with pytest.raises(UpdateError, match="HTTPS"):
+        UrllibClient()._open("http://insecure", {})
+
+
+def test_interrupted_download_leaves_no_partial(tmp_path: Path) -> None:
+    class Flaky(FakeHttp):
+        def download(self, url, headers, target, progress, cancel):  # type: ignore[no-untyped-def]
+            target.write_bytes(b"half")
+            raise UpdateError("Download interrupted (TimeoutError).")
+
+    http = Flaky([release_json()], package=make_package())
+    with pytest.raises(UpdateError, match="interrupted"):
+        updater(tmp_path, http).download_and_verify(_release(tmp_path, http))
+    assert not list((tmp_path / "updates").glob("*.part"))
