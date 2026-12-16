@@ -44,6 +44,13 @@ and OTA sideloading exist only as **dry-run plans**.
 - Compatibility is *unknown* unless the device and the package both state a matching codename.
 - Removal deletes files only inside `data/firmware/`.
 
+## Update rules (v0.7)
+
+- Updates come only from the configured GitHub repository over HTTPS.
+- A release without a `.sha256` asset, or whose download does not match it, is never installed.
+- Packages are extracted with path-traversal and size checks, into a new folder beside the running version. The current version is never overwritten.
+- Tokens for private repositories are read from the environment per request and never stored or logged.
+
 ## Engineering rules
 
 1. Identify the device, verify the connection and validate compatibility before any action.

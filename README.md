@@ -22,7 +22,7 @@ built like a professional servicing tool (a device bus monitor, firmware library
 and per-brand plugins) but it only implements **documented, manufacturer-supported
 workflows**. Every operation is designed to be verified, logged and reversible where possible.
 
-> **Project status: v0.6, all six roadmap phases implemented.** Device identification over
+> **Project status: v0.7, all six roadmap phases plus in-app updates.** Device identification over
 > ADB/Fastboot, a verified firmware library, diagnostics with reports, a 10-step safety
 > workflow, 12 isolated plugins, workspace backups and a Windows package. **Not yet verified
 > on a real phone over ADB.** v1.0 follows real-hardware verification ([roadmap](docs/ROADMAP.md)).
@@ -31,7 +31,7 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 
 ## Features
 
-| Area | v0.6 status |
+| Area | v0.7 status |
 |---|---|
 | Dark "workshop console" UI with live device hero, console and nine-section navigation | ✅ Done |
 | USB discovery through Windows Plug and Play (read-only, no extra drivers) | ✅ Done |
@@ -61,7 +61,8 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 | Plugin contract test framework ([docs/PLUGINS.md](docs/PLUGINS.md)) | ✅ Done |
 | Workspace backups (SQLite snapshot + reports, SHA-256 manifest) with verified restore on next start | ✅ Done |
 | Automatic diagnosis on the dashboard, firmware search, history CSV export, keyboard shortcuts | ✅ Done |
-| Windows package (PyInstaller) and tag-triggered release workflow | ✅ Done |
+| Windows package (PyInstaller) and release workflow (builds and attaches zip + `.sha256`) | ✅ Done |
+| In-app updates from GitHub Releases: check, release notes, SHA-256-verified download, side-by-side install, restart | ✅ Done |
 
 <table>
   <tr>
@@ -98,6 +99,17 @@ Or double-click **`run.bat`**: it creates the virtual environment on first run a
 |---|---|
 | `Ctrl+R` | Refresh devices |
 | `Ctrl+1` … `Ctrl+9` | Dashboard, Device Manager, Firmware, Flash & Recovery, Diagnostics, Manufacturer Tools, Repair History, Plugin Manager, Settings |
+
+### Updates
+
+**Settings → Updates** checks GitHub Releases (on start-up by default, or with *Check for
+updates*). A release installs only if it has a `DroidWerk-<version>-win64.zip` and a matching
+`.sha256` asset. The new version is extracted next to the current one in
+`%LOCALAPPDATA%\DroidWerk\updates\`, and *Restart into new version* launches it.
+
+The repository is private, so update checks need a GitHub token with read access in the
+`DROIDWERK_GITHUB_TOKEN` environment variable. DroidWerk never stores the token. If the
+repository is made public, no token is needed.
 
 ### Packaged app
 
@@ -195,7 +207,7 @@ Engineering guarantees already enforced in v0.1:
 - Dry-run mode is **on by default**. Turning it off needs a confirmation, and only reboot operations can run live. Firmware flashing is plan-only.
 - Every operation is recorded as *succeeded* only after the device confirms the result (step 10).
 
-## Known limitations (v0.6)
+## Known limitations (v0.7)
 
 - USB discovery is **Windows-only**. Other platforms show a clear "not implemented" message.
 - Vendor ID ≠ phone brand: many MediaTek-based phones (for example Tecno and Infinix) report MediaTek's ID.

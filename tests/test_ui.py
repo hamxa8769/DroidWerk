@@ -343,3 +343,38 @@ def test_shortcuts_and_history_export(window: MainWindow, tmp_path) -> None:  # 
     assert {"Ctrl+R", "Ctrl+1", "Ctrl+9"} <= keys
     target = window.history_panel.export_csv(tmp_path / "h.csv")
     assert target is not None and target.is_file()
+
+
+def test_updates_card_shows_available_release(window: MainWindow) -> None:
+    from app.core.updater import CheckStatus, ReleaseInfo, UpdateCheck
+
+    release = ReleaseInfo(
+        "9.9.9",
+        "v9.9.9",
+        "DroidWerk v9.9.9",
+        "Great notes",
+        "",
+        False,
+        "https://github.com/x/y",
+        "DroidWerk-9.9.9-win64.zip",
+        "https://a",
+        50_000_000,
+        "https://s",
+    )
+    card = window.settings_panel.updates
+    card.show_check(UpdateCheck(CheckStatus.AVAILABLE, "Version 9.9.9 is available.", release))
+    assert "9.9.9" in card.status.text()
+    assert not card.notes.isHidden()
+    assert window.update_button.text() == "Update available · v9.9.9"
+    card.show_check(UpdateCheck(CheckStatus.ERROR, "Network error: offline"))
+    assert "offline" in card.status.text()
+
+
+def test_update_settings_persist(window: MainWindow) -> None:
+    card = window.settings_panel.updates
+    card.repo_edit.setText("someone/fork")
+    card.prerelease.setChecked(True)
+    window.settings_panel.save()
+    assert window._ctx.settings.update_repository == "someone/fork"
+    assert window._ctx.settings.include_prereleases is True
+    assert window._ctx.updater.repository == "someone/fork"

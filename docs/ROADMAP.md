@@ -60,6 +60,11 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] Windows package (PyInstaller) and release workflow
 - [x] Keyboard shortcuts (Ctrl+R, Ctrl+1…9)
 
+## ✅ v0.7: In-app updates
+
+- [x] GitHub Releases update check, verified download, side-by-side install and restart
+- [x] Release workflow attaches the Windows zip and its SHA-256
+
 ## v1.0: Production readiness for the supported scope
 
 - [ ] Verify ADB identification, reboot operations and diagnostics on real phones (at least one per plugin brand)
