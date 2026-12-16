@@ -6,6 +6,9 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The repository is now public: update checks work without a GitHub token.
+
 ## [0.7.1] - 2026-12-16
 
 ### Fixed
