@@ -18,6 +18,7 @@ from app.core.android_service import AndroidService
 from app.core.configuration import AppPaths, Settings
 from app.core.device_manager import DeviceManager
 from app.core.logging_config import configure_logging, get_logger
+from app.core.operation_manager import OperationManager
 from app.database.database import Database
 from app.database.repositories import (
     DeviceRepository,
@@ -27,6 +28,10 @@ from app.database.repositories import (
     PluginRepository,
     SettingsRepository,
 )
+from app.diagnostics.boot_diagnostics import BootMonitor
+from app.diagnostics.report_generator import ReportGenerator
+from app.diagnostics.service import DiagnosticsService
+from app.firmware.firmware_manager import FirmwareManager
 
 log = get_logger("app")
 
@@ -49,6 +54,10 @@ class AppContext:
     device_manager: DeviceManager
     tools_locator: PlatformToolsLocator
     tools: PlatformTools
+    firmware_manager: FirmwareManager
+    diagnostics_service: DiagnosticsService
+    report_generator: ReportGenerator
+    operation_manager: OperationManager
     tool_runner: CommandRunner | None = None
 
     def reload_platform_tools(self) -> PlatformTools:
@@ -108,24 +117,32 @@ def build_context(
     usb = UsbManager(usb_backend or default_backend())
     monitor = ConnectionMonitor(usb)
     devices = DeviceRepository(database)
+    firmware_repo = FirmwareRepository(database)
+    operations_repo = OperationRepository(database)
+    diagnostics_repo = DiagnosticRepository(database)
     locator = tools_locator or PlatformToolsLocator(paths.root)
     tools = locator.locate(settings.platform_tools_dir)
+    device_manager = DeviceManager(monitor, devices, _android_service(tools, tool_runner))
 
     ctx = AppContext(
         paths=paths,
         settings=settings,
         database=database,
         devices=devices,
-        firmware=FirmwareRepository(database),
-        operations=OperationRepository(database),
-        diagnostics=DiagnosticRepository(database),
+        firmware=firmware_repo,
+        operations=operations_repo,
+        diagnostics=diagnostics_repo,
         plugins=PluginRepository(database),
         settings_repo=settings_repo,
         usb=usb,
         monitor=monitor,
-        device_manager=DeviceManager(monitor, devices, _android_service(tools, tool_runner)),
+        device_manager=device_manager,
         tools_locator=locator,
         tools=tools,
+        firmware_manager=FirmwareManager(paths.firmware_dir, firmware_repo),
+        diagnostics_service=DiagnosticsService(BootMonitor()),
+        report_generator=ReportGenerator(paths.reports_dir, diagnostics_repo),
+        operation_manager=OperationManager(operations_repo, lambda: device_manager.android),
         tool_runner=tool_runner,
     )
     log.info(

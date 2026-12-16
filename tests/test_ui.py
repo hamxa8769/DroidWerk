@@ -91,9 +91,19 @@ def test_settings_save_updates_timer(window: MainWindow) -> None:
     assert panel.status.text() == "Saved."
 
 
-def test_dry_run_is_locked_on(window: MainWindow) -> None:
-    assert window.settings_panel.dry_run.isChecked()
-    assert not window.settings_panel.dry_run.isEnabled()
+def test_dry_run_defaults_on_and_needs_confirmation_to_disable(window: MainWindow) -> None:
+    panel = window.settings_panel
+    assert panel.dry_run.isChecked()
+    panel._confirm_live = lambda: False  # type: ignore[method-assign]
+    panel.dry_run.setChecked(False)
+    panel.save()
+    assert window._ctx.settings.dry_run is True
+    assert panel.dry_run.isChecked()
+    panel._confirm_live = lambda: True  # type: ignore[method-assign]
+    panel.dry_run.setChecked(False)
+    panel.save()
+    assert window._ctx.settings.dry_run is False
+    assert "LIVE" in window.recovery_panel.mode_badge.text()
 
 
 def test_widgets_validate_inputs(qapp) -> None:  # type: ignore[no-untyped-def]
@@ -135,3 +145,115 @@ def test_settings_detect_tools_uses_folder(window: MainWindow, tmp_path) -> None
     window.settings_panel.detect_tools()
     assert window._ctx.settings.platform_tools_dir == str(tmp_path / "nowhere")
     assert "not found" in window.settings_panel.tools_status.text()
+
+
+def test_firmware_panel_lists_and_checks_compatibility(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import zipfile
+
+    from app.core.android_service import AndroidIdentity
+    from app.firmware.firmware_manager import ImportRequest
+
+    pkg = tmp_path / "ota.zip"
+    with zipfile.ZipFile(pkg, "w") as zf:
+        zf.writestr("META-INF/com/android/metadata", "pre-device=panther\npost-timestamp=5\n")
+    window._ctx.firmware_manager.import_package(ImportRequest(pkg, "official"))
+    panel = window.firmware_panel
+    panel.reload()
+    assert panel.table.rowCount() == 1
+    assert panel.count_badge.text() == "1 PACKAGE"
+    panel.table.selectRow(0)
+    assert panel.compat_badge.tone() == "warning"  # no device -> unknown
+    panel.set_identities(
+        (AndroidIdentity(serial="S1", source="adb", state="device", codename="cheetah"),)
+    )
+    assert panel.compat_badge.tone() == "danger"  # codename mismatch
+
+
+def test_import_dialog_requires_source_and_attestation(qapp, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from app.ui.firmware_panel import ImportDialog
+
+    pkg = tmp_path / "x.img"
+    pkg.write_bytes(b"\x00")
+    dialog = ImportDialog()
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    dialog.path_edit.setText(str(pkg))
+    assert not ok.isEnabled()
+    dialog.source_edit.setText("official site")
+    assert not ok.isEnabled()
+    dialog.trusted.setChecked(True)
+    assert ok.isEnabled()
+    assert dialog.request().source == "official site"
+
+
+def test_diagnostics_panel_runs_and_writes_report(qapp, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from app.core.demo import demo_context_kwargs
+
+    ctx = build_context(
+        tmp_path, database_path=":memory:", console_logging=False, **demo_context_kwargs()
+    )
+    win = MainWindow(ctx)
+    win._on_refresh_finished(ctx.device_manager.refresh())
+    result = win.diagnostics_panel.run_diagnosis()
+    assert result is not None and result.findings
+    assert win.diagnostics_panel.findings_box.count() == len(result.findings)
+    path = win.diagnostics_panel.generate_report()
+    assert path is not None and path.is_file()
+    assert "DEMO0000SERIAL01" not in path.read_text(encoding="utf-8")
+    win.close()
+    ctx.shutdown()
+
+
+def test_recovery_panel_dry_run_reboot(qapp, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from app.core.demo import demo_context_kwargs
+    from app.recovery.operations import RebootOperation
+
+    ctx = build_context(
+        tmp_path, database_path=":memory:", console_logging=False, **demo_context_kwargs()
+    )
+    win = MainWindow(ctx)
+    win._on_refresh_finished(ctx.device_manager.refresh())
+    panel = win.recovery_panel
+    assert panel.device_combo.count() == 3
+    assert panel.guide_combo.currentData() == "generic" or panel.guide_text.text()
+    outcome = ctx.operation_manager.run(
+        RebootOperation("recovery"), panel.build_context({"owner": True}), confirm=lambda p: True
+    )
+    assert outcome.succeeded and outcome.dry_run
+    assert ctx.operations.recent()[0].operation_type == "dry-run:reboot:recovery"
+    win.close()
+    ctx.shutdown()
+
+
+def test_confirm_dialog_blocks_failed_checks(qapp) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from app.core.operation_manager import OperationPlan, Step, StepResult, StepState
+    from app.recovery.operations import RebootOperation
+    from app.ui.recovery_panel import ConfirmDialog
+
+    ok_plan = OperationPlan(
+        "Reboot",
+        "Demo",
+        ("adb reboot recovery",),
+        "None",
+        True,
+        (StepResult(Step.IDENTIFY, StepState.PASSED, "ok"),),
+    )
+    dialog = ConfirmDialog(ok_plan, RebootOperation("recovery"), "80 %")
+    button = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    assert not button.isEnabled()
+    dialog.boxes["owner"].setChecked(True)
+    assert button.isEnabled()
+    bad_plan = OperationPlan(
+        "Reboot",
+        "Demo",
+        (),
+        "None",
+        True,
+        (StepResult(Step.VERIFY_CONNECTION, StepState.FAILED, "offline"),),
+    )
+    dialog = ConfirmDialog(bad_plan, RebootOperation("recovery"), "?")
+    dialog.boxes["owner"].setChecked(True)
+    assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()

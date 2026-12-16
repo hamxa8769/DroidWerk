@@ -98,10 +98,10 @@ class DashboardPage(QWidget):
                 "Android version", "Needs ADB", "Waiting for ADB", "shield", signal
             ),
             "usb": StatCard("USB bus", "—", "", "usb"),
-            "firmware": StatCard("Firmware library", "—", "Firmware manager · Phase 3", "firmware"),
-            "operations": StatCard("Operations", "—", "Device operations · Phase 4", "flash"),
+            "firmware": StatCard("Firmware library", "—", "Imported packages", "firmware"),
+            "operations": StatCard("Operations", "—", "Recorded operations", "flash"),
             "diagnostics": StatCard(
-                "Diagnostics", "Not run", "Diagnostics · Phase 4", "diagnostics", signal
+                "Diagnostics", "Not run", "Run from the Diagnostics page", "diagnostics", signal
             ),
         }
         for index, card in enumerate(self.cards.values()):
@@ -139,7 +139,12 @@ class DashboardPage(QWidget):
         except DatabaseError as exc:
             self.cards["firmware"].set_value("Unavailable", f"Database error: {exc}")
             return
-        self.cards["firmware"].set_value(f"{firmware} package{'s' if firmware != 1 else ''}")
+        verified = sum(
+            1 for r in self._ctx.firmware.all() if r.verification_status.value == "verified"
+        )
+        self.cards["firmware"].set_value(
+            f"{firmware} package{'s' if firmware != 1 else ''}", f"{verified} verified"
+        )
         self.cards["operations"].set_value(
             f"{len(operations)} recorded" if operations else "None yet"
         )

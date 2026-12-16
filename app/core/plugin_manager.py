@@ -1,7 +1,4 @@
-"""Plugin discovery, metadata validation and error isolation.
+"""Plugin discovery, metadata validation and error isolation. **Planned: Phase 5.**
 
-**Planned: Phase 5. Not implemented in v0.1.**
-
-This module is a placeholder in the project skeleton. It contains no functionality yet.
-See docs/ROADMAP.md.
+This module is still a placeholder.
 """

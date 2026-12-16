@@ -75,6 +75,13 @@ immediately. `AndroidService` reads properties once per *(source, serial, state)
 authorisation change triggers a fresh read while normal polling only lists devices. A failed
 listing keeps the last known devices, and a failed property read is retried on the next poll.
 
+**Firmware library.** `FirmwareManager.import_package` copies and hashes in one streaming pass
+into `data/firmware/<manufacturer>/<model>/` via a `.part` file that is only renamed after
+verification and duplicate checks pass. `firmware_parser` recognises Google factory images, AOSP
+OTA packages and Samsung Odin components; `compatibility.check_compatibility` produces an
+evidence list and never upgrades *unknown* to *compatible*. Long tasks run through
+`ProgressRunner` with a `CancelToken`.
+
 **Confirmed vs. hint history.** When a USB device's serial matches an ADB/Fastboot identity,
 only the confirmed record is stored. Transient states such as `unauthorized` are not recorded.
 
@@ -147,9 +154,20 @@ erDiagram
   }
 ```
 
-## Operation safety sequence (Phase 4 contract)
+## Operation safety sequence
 
-Every future device operation must pass, in order: identify device → verify connection →
-validate compatibility → validate firmware source and integrity → check prerequisites →
-explain data loss → explicit user confirmation → execute → capture logs → verify result.
-An operation is recorded as `succeeded` only after step 10 confirms it.
+`app/core/operation_manager.py` implements the workflow every device operation must pass:
+identify device → verify connection → validate compatibility → validate firmware source and
+integrity → check prerequisites → explain data loss → explicit user confirmation → execute →
+capture logs → verify result. Steps 1-6 are a side-effect-free *preflight* that also feeds the
+confirmation dialog. An operation is recorded as `succeeded` only after step 10 confirms the
+result on the device. Dry runs stop after step 7 and are recorded as `dry-run:<key>`.
+Operations declare `live_supported`; the firmware plans set it to `False`, which forces a dry run.
+
+## Diagnostics
+
+`DiagnosticsService` combines rule sets in `app/diagnostics` (connection, boot, modem). Each rule
+returns `Finding(code, severity, category, detail, recommendation)` so the software vs. possible
+hardware distinction is explicit. `BootMonitor` keeps a connection timeline for bootloop
+detection. `ReportGenerator` writes redacted JSON and HTML reports and records them in the
+`diagnostics` table.

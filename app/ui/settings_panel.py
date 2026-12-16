@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QMessageBox,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -54,10 +55,9 @@ class SettingsPanel(QWidget):
         form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.FieldsStayAtSizeHint)
 
         self.dry_run = QCheckBox("Dry-run mode (simulate device operations)")
-        self.dry_run.setChecked(True)
-        self.dry_run.setEnabled(False)
         self.dry_run.setToolTip(
-            "Locked on in v0.1: there are no real device operations to run yet."
+            "When on, operations stop after confirmation and no device command is run. "
+            "Firmware flashing plans are always dry-run only."
         )
         form.addRow("Safety", self.dry_run)
 
@@ -127,11 +127,25 @@ class SettingsPanel(QWidget):
     def load(self) -> None:
         """Copy current settings into the form."""
         s = self._ctx.settings
+        self.dry_run.setChecked(s.dry_run)
         self.auto_refresh.setChecked(s.auto_refresh)
         self.poll.setValue(max(1, s.usb_poll_interval_ms // 1000))
         self.log_level.setCurrentText(s.log_level)
         self.tools_dir.setText(s.platform_tools_dir)
         self._show_tools()
+
+    def _confirm_live(self) -> bool:
+        """Ask before turning dry-run off."""
+        answer = QMessageBox.warning(
+            self,
+            "Turn off dry-run mode?",
+            "Live mode runs real device commands (currently: reboot operations) after the "
+            "safety checks and your confirmation. Firmware flashing stays dry-run only.\n\n"
+            "Turn off dry-run mode?",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        return answer == QMessageBox.StandardButton.Yes
 
     def _show_tools(self) -> None:
         tools = self._ctx.tools
@@ -162,6 +176,9 @@ class SettingsPanel(QWidget):
     def save(self) -> None:
         """Validate, persist and announce the new settings."""
         s = self._ctx.settings
+        if s.dry_run and not self.dry_run.isChecked() and not self._confirm_live():
+            self.dry_run.setChecked(True)
+        s.dry_run = self.dry_run.isChecked()
         s.auto_refresh = self.auto_refresh.isChecked()
         s.usb_poll_interval_ms = self.poll.value() * 1000
         s.log_level = self.log_level.currentText()

@@ -23,15 +23,26 @@ These capabilities are out of scope permanently. Pull requests adding them will 
 | Lost or stolen device | Google Find My Device / manufacturer service, plus a carrier report |
 | Corrupt software / bootloop | Official recovery mode, official firmware via the manufacturer's tool or service centre |
 
-## Device commands used (v0.2)
+## Device commands used (v0.4)
 
 | Tool | Commands | Effect on device |
 |---|---|---|
-| adb | `devices -l`, `-s <serial> shell getprop` | None (read-only) |
-| fastboot | `devices`, `-s <serial> getvar all` | None (read-only) |
+| adb | `devices -l`, `shell getprop`, `shell dumpsys battery` | None (read-only) |
+| adb | `reboot [recovery\|bootloader\|fastboot]` | Reboot only, via the 10-step workflow |
+| fastboot | `devices`, `getvar all` | None (read-only) |
+| fastboot | `reboot [bootloader\|recovery\|fastboot]` | Reboot only, via the 10-step workflow |
 
-A test (`test_fastboot_module_has_no_write_commands`) fails if flash, erase, oem, boot or
-reboot commands appear in the Fastboot manager.
+A test (`test_fastboot_module_has_no_write_commands`) fails if flash, erase, oem, boot-image,
+update, set_active or format commands appear in the Fastboot manager. Factory-image flashing
+and OTA sideloading exist only as **dry-run plans**.
+
+## Firmware library rules (v0.3)
+
+- An import requires a stated source and confirmation that it came from the manufacturer or an authorised source.
+- A package whose SHA-256 (or embedded Odin MD5) does not match its reference is rejected and deleted.
+- Packages are only read for metadata. Nothing inside a package is executed, and metadata reads are size-capped.
+- Compatibility is *unknown* unless the device and the package both state a matching codename.
+- Removal deletes files only inside `data/firmware/`.
 
 ## Engineering rules
 

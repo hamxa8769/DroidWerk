@@ -44,6 +44,11 @@ class AndroidIdentity:
     bootloader_version: str | None = None
     bootloader_unlocked: bool | None = None
     current_slot: str | None = None
+    build_utc: int | None = None
+    boot_completed: bool | None = None
+    verified_boot_state: str | None = None
+    sim_state: str | None = None
+    network_type: str | None = None
     error: str | None = None
 
     @property
@@ -87,6 +92,10 @@ class AndroidIdentity:
         return "adb" if self.state == AdbState.DEVICE.value else f"adb:{self.state}"
 
 
+def _int_or_none(value: str | None) -> int | None:
+    return int(value) if value and value.strip().isdigit() else None
+
+
 def chipset_from_props(props: dict[str, str]) -> str | None:
     """Best documented chipset description: ``ro.soc.*`` (Android 12+) or the board platform."""
     maker = props.get("ro.soc.manufacturer")
@@ -117,6 +126,16 @@ def identity_from_adb(device: AdbDevice, props: dict[str, str]) -> AndroidIdenti
         chipset=chipset_from_props(props),
         baseband=props.get("gsm.version.baseband"),
         current_slot=props.get("ro.boot.slot_suffix", "").lstrip("_") or None,
+        build_utc=_int_or_none(props.get("ro.build.date.utc")),
+        boot_completed=None
+        if "sys.boot_completed" not in props
+        else props["sys.boot_completed"] == "1",
+        verified_boot_state=props.get("ro.boot.verifiedbootstate"),
+        bootloader_unlocked=None
+        if "ro.boot.flash.locked" not in props
+        else props["ro.boot.flash.locked"] == "0",
+        sim_state=props.get("gsm.sim.state"),
+        network_type=props.get("gsm.network.type"),
     )
 
 
@@ -169,6 +188,20 @@ class AndroidService:
             else None
         )
         return cls(adb, fastboot)
+
+    @property
+    def adb(self) -> AdbManager | None:
+        """The adb manager, if adb was found."""
+        return self._adb
+
+    @property
+    def fastboot(self) -> FastbootManager | None:
+        """The fastboot manager, if fastboot was found."""
+        return self._fastboot
+
+    def forget(self, serial: str) -> None:
+        """Drop cached identities for ``serial`` so the next poll re-reads it."""
+        self._cache = {k: v for k, v in self._cache.items() if k[1] != serial}
 
     @property
     def adb_available(self) -> bool:

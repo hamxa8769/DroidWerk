@@ -24,20 +24,24 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] Settings: platform-tools folder with Browse / Detect
 - [ ] Verified on a real phone (needs platform-tools on the test machine)
 
-## Phase 3: Firmware management
+## ✅ Phase 3: Firmware management (v0.3.0)
 
-- [ ] Import packages into `data/firmware/<manufacturer>/<model>/`
-- [ ] Streaming SHA-256 with progress, comparison against published checksums
-- [ ] Metadata extraction per manufacturer format (documented formats only)
-- [ ] Compatibility checks that reject model mismatches, plus downgrade warnings
+- [x] Import packages into `data/firmware/<manufacturer>/<model>/` (single pass copy + hash)
+- [x] Streaming SHA-256 with progress and cancellation; user, sidecar and Odin MD5 references
+- [x] Metadata extraction: Google factory images, AOSP OTA, Samsung Odin (documented formats only)
+- [x] Compatibility checks that reject model mismatches, plus downgrade and data-loss warnings
+- [x] Re-verification and safe removal (only inside the library folder)
 
-## Phase 4: Diagnostics and recovery
+## ✅ Phase 4: Diagnostics and recovery (v0.4.0)
 
-- [ ] Operation manager implementing the 10-step safety sequence, with dry-run and cancellation
-- [ ] Boot diagnostics: bootloop, recovery mode, fastboot mode, update failures
-- [ ] Read-only modem/baseband status
-- [ ] Official recovery guidance: Google account recovery, manufacturer reset procedures
-- [ ] Diagnostic report generation (JSON + HTML)
+- [x] Operation manager implementing the 10-step safety sequence, with dry-run and cancellation
+- [x] Reboot operations (system, recovery, bootloader, fastbootd) verified on the device
+- [x] Factory-image / OTA sideload plans (dry-run only until verified on hardware)
+- [x] Boot diagnostics: bootloop, recovery mode, fastboot mode, boot completion, verified-boot state
+- [x] Connection diagnostics: drivers, cables, authorisation, low-level chipset modes
+- [x] Read-only modem/baseband and SIM status (IMEI never read)
+- [x] Official recovery guidance per brand; Google/manufacturer account and screen-lock guidance
+- [x] Diagnostic reports (JSON + HTML) with recommendations
 
 ## Phase 5: Plugins
 

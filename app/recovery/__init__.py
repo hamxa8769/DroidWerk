@@ -1,1 +1,1 @@
-"""Official recovery guidance layer. **Planned: Phase 4.**"""
+"""Official recovery guidance, ownership validation and the reboot/flash-plan operations."""

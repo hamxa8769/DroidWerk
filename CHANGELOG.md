@@ -6,6 +6,34 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-16
+
+### Added
+- `OperationManager`: the 10-step safety workflow with preflight, confirmation, dry-run, cancellation, operation records and result verification.
+- `RebootOperation` (system, recovery, bootloader, fastbootd) via `adb reboot` / `fastboot reboot`, verified by waiting for the device to reappear in the expected mode.
+- `FactoryImageFlashPlan` and `OtaSideloadPlan`: verified-package, compatibility, downgrade, bootloader and attestation checks, with the official command sequence. Dry-run only.
+- Diagnostics: connection (drivers, code 43 cables, authorisation, preloader/EDL), boot (bootloop monitor, recovery/fastboot, boot completion, verified boot), modem (baseband, SIM; IMEI never read).
+- JSON + HTML report generator with redaction and de-duplicated recommendations.
+- Official recovery guides for Google, Samsung, Xiaomi, Motorola, OnePlus, OPPO/realme, vivo, Tecno/Infinix and generic devices; FRP, screen-lock, manufacturer-account, lost-device and activation guidance.
+- Ownership/backup/power attestations and an adb battery-level precheck.
+- Diagnostics and Flash & Recovery pages; dry-run can now be turned off (with confirmation).
+- 42 new tests (209 total).
+
+### Changed
+- adb/fastboot managers gained `reboot` (allow-listed targets) and `dumpsys battery`. The fastboot write-command guard test now allows only reboot.
+
+## [0.3.0] - 2026-12-16
+
+### Added
+- Firmware library service: import with single-pass copy and SHA-256, cancellation, duplicate detection, re-verification and safe removal.
+- Integrity references: pasted SHA-256, `.sha256` sidecar files, Samsung Odin `.tar.md5` embedded MD5. Mismatching packages are rejected and never stored.
+- Read-only metadata parsers for Google factory images (`android-info.txt`), AOSP OTA packages (`META-INF/com/android/metadata`) and Samsung Odin component names.
+- Compatibility report: device codename, manufacturer, downgrade detection (build timestamp or security patch) and data-loss warnings. Unknown is never treated as compatible.
+- Firmware Manager page with import dialog (source and authorised-source attestation required), progress bar, cancel, compatibility card, re-verify and remove.
+- Device identity now includes build timestamp, boot completion, verified-boot state and modem status properties.
+- `CancelToken` / `ProgressRunner` for cancellable background tasks.
+- 34 new tests (167 total).
+
 ## [0.2.0] - 2026-12-16
 
 ### Added
