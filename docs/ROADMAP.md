@@ -43,14 +43,26 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] Official recovery guidance per brand; Google/manufacturer account and screen-lock guidance
 - [x] Diagnostic reports (JSON + HTML) with recommendations
 
-## Phase 5: Plugins
+## ✅ Phase 5: Plugins (v0.5.0)
 
-- [ ] Plugin manager: discovery, metadata validation, version registry, failure isolation
-- [ ] First manufacturer plugin with full tests
-- [ ] Chipset engines (Qualcomm, MediaTek, Samsung, Unisoc), each with its own rules
+- [x] Plugin manager: discovery, metadata validation, version registry, failure isolation
+- [x] Manufacturer plugins: Google (incl. firmware plans), Samsung, Xiaomi, Motorola, OnePlus, OPPO/realme, vivo, Tecno/Infinix
+- [x] Chipset engines (Qualcomm, MediaTek, Samsung Exynos, Unisoc), each with its own rules
+- [x] Plugin contract test framework and authoring guide (docs/PLUGINS.md)
+- [x] Plugin Manager and Manufacturer Tools pages
 
-## Phase 6: Polish
+## ✅ Phase 6: Polish (v0.6.0)
 
-- [ ] Firmware catalogue, backup management, automated recommendations
-- [ ] Installer (PyInstaller / MSIX), auto-update check
-- [ ] Accessibility and keyboard-navigation pass
+- [x] Operation history with CSV export
+- [x] Firmware catalogue search
+- [x] Workspace backup management (create, verify, delete, restore on next start)
+- [x] Automated diagnostic recommendations on the dashboard
+- [x] Windows package (PyInstaller) and release workflow
+- [x] Keyboard shortcuts (Ctrl+R, Ctrl+1…9)
+
+## v1.0: Production readiness for the supported scope
+
+- [ ] Verify ADB identification, reboot operations and diagnostics on real phones (at least one per plugin brand)
+- [ ] Record tested models in each plugin's `tested_models`
+- [ ] Enable live OTA sideload / factory-image flashing only after hardware verification
+- [ ] Code signing for the Windows package

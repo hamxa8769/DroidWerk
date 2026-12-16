@@ -1,1 +1,1 @@
-"""tecno_infinix plugin. **Planned: Phase 5. Not implemented in v0.1.**"""
+"""Tecno, Infinix and itel (Transsion) devices plugin."""

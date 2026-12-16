@@ -15,4 +15,6 @@
   `fastboot getvar all`). Keep the allow-lists; never add write commands before the Phase 4 safety workflow.
 - Tests must stay hermetic: use `FakeRunner` / `no_tools_locator` from `tests/conftest.py`, never real adb.
 - Never log serials or IMEIs. Register new identifiers with `SENSITIVE_VALUES.register()`.
+- Plugins: see docs/PLUGINS.md; every plugin must pass tests/plugin_contract.py.
+- Packaged build: `tools/build_windows.py` (data in %LOCALAPPDATA%\DroidWerk when frozen).
 - Work phase by phase (docs/ROADMAP.md) and wait for approval before starting the next phase.

@@ -97,6 +97,14 @@ UI console. The `devices` table has no serial column.
 **Versioned schema.** `PRAGMA user_version` tracks the schema version. Migrations run inside
 transactions, and a database from a newer app version is refused instead of being damaged.
 
+## Plugins
+
+`PluginManager` loads `plugins/<name>/plugin.py` from its file path, validates `PluginMetadata`
+and isolates import, validation and initialisation failures per plugin. `ManufacturerPlugin`
+and `ChipsetPlugin` implement the shared `DevicePlugin` interface from configuration. Plugin
+operations are executed only through `OperationManager`, so plugins cannot bypass the
+safety workflow. See [PLUGINS.md](PLUGINS.md).
+
 ## Data model
 
 ```mermaid

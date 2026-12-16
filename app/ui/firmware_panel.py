@@ -206,6 +206,11 @@ class FirmwarePanel(QWidget):
         self.import_button = QPushButton("Import package…")
         self.import_button.setProperty("primary", True)
         self.import_button.clicked.connect(self.open_import)
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search manufacturer, model, version…")
+        self.search.setMinimumWidth(240)
+        self.search.textChanged.connect(self.reload)
+        header.action_row.addWidget(self.search)
         header.action_row.addWidget(self.count_badge)
         header.action_row.addWidget(self.import_button)
         layout.addWidget(header)
@@ -276,7 +281,16 @@ class FirmwarePanel(QWidget):
 
     def reload(self) -> None:
         """Re-read the library from the database."""
-        self._records = self._ctx.firmware_manager.library()
+        records = self._ctx.firmware_manager.library()
+        query = self.search.text().strip().lower() if hasattr(self, "search") else ""
+        if query:
+
+            def haystack(r: FirmwareRecord) -> str:
+                fields = (r.manufacturer, r.model, r.version, r.region or "", r.source or "")
+                return " ".join(fields).lower()
+
+            records = [r for r in records if query in haystack(r)]
+        self._records = records
         self.table.setRowCount(len(self._records))
         for row, rec in enumerate(self._records):
             values = [

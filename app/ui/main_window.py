@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer
-from PySide6.QtGui import QCloseEvent, QColor, QIcon, QTextCharFormat
+from PySide6.QtGui import QCloseEvent, QColor, QIcon, QKeySequence, QShortcut, QTextCharFormat
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
     QFrame,
@@ -30,10 +30,12 @@ from app.ui.device_panel import DevicePanel
 from app.ui.diagnostics_panel import DiagnosticsPanel
 from app.ui.firmware_panel import FirmwarePanel
 from app.ui.history_panel import HistoryPanel
+from app.ui.plugin_panel import PluginPanel
 from app.ui.recovery_panel import RecoveryPanel
 from app.ui.settings_panel import SettingsPanel
 from app.ui.theme import PALETTE, nav_icon
-from app.ui.widgets import Badge, GridCanvas, PlannedPage, caps_label
+from app.ui.tools_panel import ToolsPanel
+from app.ui.widgets import Badge, GridCanvas, caps_label
 from app.ui.workers import BackgroundRunner, QtLogHandler
 
 log = get_logger("ui")
@@ -123,6 +125,10 @@ class MainWindow(QMainWindow):
 
         self.nav.currentRowChanged.connect(self._on_nav_changed)
         self.nav.setCurrentRow(0)
+
+        self._install_shortcuts()
+        for message in ctx.startup_messages:
+            log.warning(message)
 
         self._timer = QTimer(self)
         self._timer.timeout.connect(self.request_refresh)
@@ -255,6 +261,9 @@ class MainWindow(QMainWindow):
         self.firmware_panel = FirmwarePanel(ctx)
         self.diagnostics_panel = DiagnosticsPanel(ctx)
         self.recovery_panel = RecoveryPanel(ctx)
+        self.plugin_panel = PluginPanel(ctx)
+        self.tools_panel = ToolsPanel(ctx)
+        self.tools_panel.run_requested.connect(self._run_from_tools)
         self.settings_panel = SettingsPanel(ctx)
         self.settings_panel.settings_changed.connect(self._apply_settings)
         self.settings_panel.tools_changed.connect(self._on_tools_changed)
@@ -264,27 +273,9 @@ class MainWindow(QMainWindow):
             "firmware": self.firmware_panel,
             "recovery": self.recovery_panel,
             "diagnostics": self.diagnostics_panel,
-            "tools": PlannedPage(
-                "Manufacturer Tools",
-                5,
-                "Brand-specific, documented service functions provided by plugins.",
-                [
-                    "Samsung, Xiaomi, OPPO/realme, vivo, Tecno/Infinix, Motorola, OnePlus plugins",
-                    "Chipset engines for Qualcomm, MediaTek, Samsung and Unisoc",
-                    "Only manufacturer-documented, owner-authorised workflows",
-                ],
-            ),
+            "tools": self.tools_panel,
             "history": self.history_panel,
-            "plugins": PlannedPage(
-                "Plugin Manager",
-                5,
-                "Load, validate and isolate manufacturer and chipset plugins.",
-                [
-                    "Independent loading with metadata validation",
-                    "Version registry stored in SQLite",
-                    "Failure isolation: one broken plugin never crashes the app",
-                ],
-            ),
+            "plugins": self.plugin_panel,
             "settings": self.settings_panel,
         }
         self._page_index: dict[str, int] = {}
@@ -327,6 +318,26 @@ class MainWindow(QMainWindow):
         if key == "history":
             self.history_panel.reload()
 
+    def _install_shortcuts(self) -> None:
+        """Ctrl+R refreshes; Ctrl+1 to Ctrl+9 open the nine pages."""
+        refresh = QShortcut(QKeySequence("Ctrl+R"), self)
+        refresh.activated.connect(self.request_refresh)
+        self._shortcuts = [refresh]
+        for index, (key, *_rest) in enumerate(NAVIGATION, start=1):
+            shortcut = QShortcut(QKeySequence(f"Ctrl+{index}"), self)
+            shortcut.activated.connect(lambda k=key: self.show_page(k))
+            self._shortcuts.append(shortcut)
+        for item_index, key in enumerate(self._nav_keys):
+            if key:
+                position = [k for k, *_ in NAVIGATION].index(key) + 1
+                self.nav.item(item_index).setToolTip(f"Ctrl+{position}")
+
+    def _run_from_tools(self, op: object, identity: object) -> None:
+        """Open Flash & Recovery and start an operation chosen on the Manufacturer Tools page."""
+        self.show_page("recovery")
+        self.recovery_panel.select_identity(identity)
+        self.recovery_panel.start_operation(op)  # type: ignore[arg-type]
+
     def _show_tools(self) -> None:
         tools = self._ctx.tools
         if tools.adb is not None:
@@ -367,7 +378,13 @@ class MainWindow(QMainWindow):
         self.firmware_panel.set_identities(outcome.identities)
         self._ctx.diagnostics_service.observe(outcome)
         self.diagnostics_panel.set_outcome(outcome)
+        auto = self._ctx.diagnostics_service.run(outcome, self._ctx.tools)
+        recs = auto.recommendations
+        self.dashboard.show_diagnosis(
+            auto.worst.label, len(auto.findings), recs[0] if recs else None
+        )
         self.recovery_panel.set_identities(outcome.identities)
+        self.tools_panel.set_identities(outcome.identities)
         self.device_panel.update_scan(outcome)
         scan = outcome.scan
         if scan.success:

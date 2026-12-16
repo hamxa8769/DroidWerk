@@ -1,7 +1,8 @@
 """Shared contract for manufacturer and chipset plugins.
 
-**Status: interface defined in v0.1. Loading and the first real plugin are planned for
-Phase 5.** Defining the contract early keeps the core free of brand-specific code.
+Plugins live in ``plugins/<name>/plugin.py`` and expose a module-level ``PLUGIN`` instance.
+:class:`app.core.plugin_manager.PluginManager` loads each one in isolation, validates its
+metadata and never lets a failing plugin crash the application.
 
 Every method returns a :class:`PluginResult`, never raises for expected failures, and must not
 claim success without verifying the result on the device.
@@ -13,6 +14,10 @@ from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
+#: Interface version the core understands. Plugins declaring another version are rejected.
+PLUGIN_API_VERSION = 1
+PLUGIN_KINDS = ("manufacturer", "chipset")
+
 
 @dataclass(frozen=True)
 class PluginMetadata:
@@ -20,9 +25,21 @@ class PluginMetadata:
 
     name: str
     version: str
+    kind: str = "manufacturer"
     manufacturer: str | None = None
     chipset: str | None = None
-    api_version: int = 1
+    api_version: int = PLUGIN_API_VERSION
+    description: str = ""
+
+
+@dataclass(frozen=True)
+class UnsupportedOperation:
+    """An operation the plugin deliberately does not provide, and why."""
+
+    name: str
+    reason: str
+    documentation_required: str
+    alternatives: str
 
 
 @dataclass(frozen=True)

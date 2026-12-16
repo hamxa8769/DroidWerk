@@ -1,1 +1,1 @@
-"""unisoc plugin. **Planned: Phase 5. Not implemented in v0.1.**"""
+"""Unisoc chipset engine."""

@@ -257,3 +257,89 @@ def test_confirm_dialog_blocks_failed_checks(qapp) -> None:  # type: ignore[no-u
     dialog = ConfirmDialog(bad_plan, RebootOperation("recovery"), "?")
     dialog.boxes["owner"].setChecked(True)
     assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
+
+
+def test_plugin_panel_lists_and_toggles(window: MainWindow) -> None:
+    panel = window.plugin_panel
+    assert panel.table.rowCount() == 12
+    assert panel.summary.text() == "12/12 LOADED"
+    panel.table.selectRow(0)
+    first = panel.selected_state()
+    assert first is not None and first.loaded
+    assert "Supported operations" in panel.details.text() or "guidance" in panel.details.text()
+    panel.toggle_selected()
+    assert panel.selected_state().status == "disabled"  # type: ignore[union-attr]
+    panel.toggle_selected()
+    assert panel.selected_state().loaded  # type: ignore[union-attr]
+
+
+def test_tools_panel_matches_brand_and_routes_operation(window: MainWindow) -> None:
+    from app.core.android_service import AndroidIdentity
+
+    pixel = AndroidIdentity(
+        serial="S9",
+        source="adb",
+        state="device",
+        manufacturer="Google",
+        model="Pixel 7",
+        chipset="Google GS201",
+    )
+    started = []
+    window.recovery_panel.start_operation = lambda op: started.append(op)  # type: ignore[method-assign]
+    window.tools_panel.set_identities((pixel,))
+    names = [s.folder for s, _ in window.tools_panel.matched_states()]
+    assert names == ["google"]
+    assert window.tools_panel.cards.count() == 1
+    window._run_from_tools(object(), pixel)
+    assert window.current_page_key() == "recovery" and len(started) == 1
+
+
+def test_settings_backup_buttons(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from app.core.backup_manager import BackupManager
+    from app.core.configuration import AppPaths
+    from app.database.database import Database
+
+    # The fixture uses an in-memory DB; point backups at a file DB for this test.
+    paths = AppPaths.from_root(tmp_path / "ws")
+    paths.ensure()
+    db = Database(paths.database_file)
+    db.open()
+    window._ctx.backup_manager = BackupManager(paths)
+    window._ctx.database = db
+    panel = window.settings_panel
+    panel.create_backup()
+    assert panel.backup_list.count() == 1
+    panel.backup_list.setCurrentRow(0)
+    panel.verify_backup()
+    assert "verified" in panel.backup_status.text()
+    db.close()
+
+
+def test_auto_diagnosis_updates_dashboard(window: MainWindow) -> None:
+    window._on_refresh_finished(window._ctx.device_manager.refresh())
+    card = window.dashboard.cards["diagnostics"]
+    assert "finding" in card.value_text()
+
+
+def test_firmware_search_filters(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    import zipfile
+
+    from app.firmware.firmware_manager import ImportRequest
+
+    for device in ("panther", "cheetah"):
+        pkg = tmp_path / f"{device}.zip"
+        with zipfile.ZipFile(pkg, "w") as zf:
+            zf.writestr("META-INF/com/android/metadata", f"pre-device={device}\n")
+        window._ctx.firmware_manager.import_package(ImportRequest(pkg, "official"))
+    panel = window.firmware_panel
+    panel.reload()
+    assert panel.table.rowCount() == 2
+    panel.search.setText("cheet")
+    assert panel.table.rowCount() == 1
+
+
+def test_shortcuts_and_history_export(window: MainWindow, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    keys = {s.key().toString() for s in window._shortcuts}
+    assert {"Ctrl+R", "Ctrl+1", "Ctrl+9"} <= keys
+    target = window.history_panel.export_csv(tmp_path / "h.csv")
+    assert target is not None and target.is_file()
