@@ -17,13 +17,15 @@ from app.communication.process import CommandRunner
 from app.communication.usb_manager import UsbBackend, UsbManager, default_backend
 from app.core.android_service import AndroidService
 from app.core.backup_manager import BackupError, BackupManager
+from app.core.cancellation import CancelToken, ProgressCallback
 from app.core.configuration import AppPaths, Settings
 from app.core.device_manager import DeviceManager
 from app.core.logging_config import configure_logging, get_logger
 from app.core.operation_manager import OperationManager
 from app.core.plugin_manager import PluginManager
+from app.core.tools_installer import ToolsInstaller
 from app.core.updater import Updater
-from app.database.database import Database
+from app.database.database import Database, DatabaseError
 from app.database.repositories import (
     DeviceRepository,
     DiagnosticRepository,
@@ -61,6 +63,7 @@ class AppContext:
     device_manager: DeviceManager
     tools_locator: PlatformToolsLocator
     tools: PlatformTools
+    tools_installer: ToolsInstaller
     firmware_manager: FirmwareManager
     diagnostics_service: DiagnosticsService
     report_generator: ReportGenerator
@@ -81,6 +84,30 @@ class AppContext:
         self.tools = self.tools_locator.locate(self.settings.platform_tools_dir)
         self.device_manager.set_android_service(_android_service(self.tools, self.tool_runner))
         return self.tools
+
+    def install_platform_tools(
+        self,
+        progress: ProgressCallback | None = None,
+        cancel: CancelToken | None = None,
+    ) -> PlatformTools:
+        """Download Google's platform-tools into the data folder and use them.
+
+        Clears any custom folder setting so the freshly installed copy (in
+        ``data/platform-tools``) is the one that is found.
+
+        Raises:
+            app.core.tools_installer.ToolsInstallError: on download, checksum or extract failure.
+        """
+        self.tools_installer.install(progress=progress, cancel=cancel)
+        if self.settings.platform_tools_dir.strip():
+            self.settings.platform_tools_dir = ""
+            try:
+                self.settings.save()
+            except (DatabaseError, ValueError) as exc:
+                log.warning(
+                    "Could not clear tools folder setting", extra={"ctx": {"error": str(exc)}}
+                )
+        return self.reload_platform_tools()
 
     def apply_log_level(self) -> None:
         """Push the current ``settings.log_level`` to the logger tree."""
@@ -175,6 +202,7 @@ def build_context(
         device_manager=device_manager,
         tools_locator=locator,
         tools=tools,
+        tools_installer=ToolsInstaller(paths.data_dir),
         firmware_manager=FirmwareManager(paths.firmware_dir, firmware_repo),
         diagnostics_service=DiagnosticsService(BootMonitor()),
         report_generator=ReportGenerator(paths.reports_dir, diagnostics_repo),

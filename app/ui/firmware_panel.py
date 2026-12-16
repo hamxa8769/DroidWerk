@@ -186,7 +186,7 @@ class FirmwarePanel(QWidget):
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._ctx = ctx
-        self._identities: list[AndroidIdentity] = []
+        self._active: AndroidIdentity | None = None
         self._records: list[FirmwareRecord] = []
         self._runner = ProgressRunner(self)
         self._runner.progress.connect(self._on_progress)
@@ -272,10 +272,10 @@ class FirmwarePanel(QWidget):
         self.reload()
 
     # ---------------------------------------------------------------- data
-    def set_identities(self, identities: tuple[AndroidIdentity, ...]) -> None:
-        """Update the device used for compatibility checks."""
-        changed = [i.serial for i in identities] != [i.serial for i in self._identities]
-        self._identities = list(identities)
+    def set_active(self, identity: AndroidIdentity | None) -> None:
+        """Set the device compared against the selected package."""
+        changed = identity != self._active
+        self._active = identity
         if changed:
             self._show_selected()
 
@@ -343,7 +343,7 @@ class FirmwarePanel(QWidget):
             self.compat_badge.update_badge("FILE PROBLEM", "danger")
             self.compat_text.setText(f"Cannot read stored package: {exc}")
             return
-        identity = next((i for i in self._identities if i.codename), None)
+        identity = self._active if (self._active and self._active.codename) else None
         report = check_compatibility(metadata, identity)
         tone = {
             CompatibilityStatus.COMPATIBLE: "success",

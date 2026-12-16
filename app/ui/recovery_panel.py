@@ -157,7 +157,7 @@ class RecoveryPanel(QWidget):
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._ctx = ctx
-        self._identities: list[AndroidIdentity] = []
+        self._active: AndroidIdentity | None = None
         self._operations = available_operations()
         self._runner = ProgressRunner(self)
         self._runner.progress.connect(self._on_progress)
@@ -189,8 +189,10 @@ class RecoveryPanel(QWidget):
         left_layout.setContentsMargins(18, 16, 18, 16)
         left_layout.addWidget(caps_label("Operation", "CardTitle"))
         form = QFormLayout()
-        self.device_combo = QComboBox()
-        form.addRow("Device", self.device_combo)
+        self.device_label = QLabel("No device selected")
+        self.device_label.setObjectName("MonoValue")
+        self.device_label.setWordWrap(True)
+        form.addRow("Active device", self.device_label)
         self.firmware_combo = QComboBox()
         form.addRow("Package", self.firmware_combo)
         left_layout.addLayout(form)
@@ -287,29 +289,23 @@ class RecoveryPanel(QWidget):
                 rec.id,
             )
 
-    def set_identities(self, identities: tuple[AndroidIdentity, ...]) -> None:
-        """Update the device selector."""
-        current = self.device_combo.currentData()
-        self._identities = list(identities)
-        self.device_combo.blockSignals(True)
-        self.device_combo.clear()
-        for ident in identities:
-            self.device_combo.addItem(
-                f"{ident.display_name} · {ident.source}/{ident.state}",
-                ident.serial + "|" + ident.source,
+    def set_active(self, identity: AndroidIdentity | None) -> None:
+        """Follow the globally selected active device."""
+        self._active = identity
+        if identity is None:
+            self.device_label.setText("No device selected")
+        else:
+            self.device_label.setText(
+                f"{identity.display_name} · {identity.source}/{identity.state}"
             )
-        index = self.device_combo.findData(current)
-        self.device_combo.setCurrentIndex(max(index, 0))
-        self.device_combo.blockSignals(False)
-        if identities and not self._guide_chosen_by_user:
-            guide = guide_for(identities[0].manufacturer or identities[0].brand)
-            key = next(k for k, g in GUIDES.items() if g is guide)
-            self.guide_combo.setCurrentIndex(self.guide_combo.findData(key))
+            if not self._guide_chosen_by_user:
+                guide = guide_for(identity.manufacturer or identity.brand)
+                key = next(k for k, g in GUIDES.items() if g is guide)
+                self.guide_combo.setCurrentIndex(self.guide_combo.findData(key))
 
     def selected_identity(self) -> AndroidIdentity | None:
-        """Identity chosen in the device selector."""
-        index = self.device_combo.currentIndex()
-        return self._identities[index] if 0 <= index < len(self._identities) else None
+        """The active device."""
+        return self._active
 
     def selected_firmware(self) -> FirmwareRecord | None:
         """Package chosen in the package selector."""
@@ -329,17 +325,6 @@ class RecoveryPanel(QWidget):
     def start_selected(self) -> None:
         """Start the operation highlighted in the list."""
         self.start_operation(self._operations[self.op_list.currentRow()])
-
-    def select_identity(self, identity: object) -> None:
-        """Choose ``identity`` in the device selector, if present."""
-        for index, ident in enumerate(self._identities):
-            if ident is identity or (
-                isinstance(identity, AndroidIdentity)
-                and ident.serial == identity.serial
-                and ident.source == identity.source
-            ):
-                self.device_combo.setCurrentIndex(index)
-                return
 
     def start_operation(self, op: DeviceOperation) -> None:
         """Preflight, confirm (step 7) and run ``op`` in the background."""

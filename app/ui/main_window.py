@@ -6,6 +6,7 @@ from PySide6.QtCore import QSize, Qt, QThreadPool, QTimer
 from PySide6.QtGui import QCloseEvent, QColor, QIcon, QKeySequence, QShortcut, QTextCharFormat
 from PySide6.QtSvgWidgets import QSvgWidget
 from PySide6.QtWidgets import (
+    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -22,10 +23,12 @@ from PySide6.QtWidgets import (
 )
 
 from app import APP_NAME, APP_TAGLINE, __version__
+from app.core.android_service import AndroidIdentity
 from app.core.application import AppContext
 from app.core.device_manager import RefreshOutcome
 from app.core.logging_config import attach_handler, get_logger
 from app.core.updater import CheckStatus, UpdateCheck
+from app.ui.active_device import ActiveDeviceModel
 from app.ui.dashboard import DashboardPage
 from app.ui.device_panel import DevicePanel
 from app.ui.diagnostics_panel import DiagnosticsPanel
@@ -85,6 +88,7 @@ class MainWindow(QMainWindow):
     ) -> None:
         super().__init__(parent)
         self._ctx = ctx
+        self.active = ActiveDeviceModel(self)
         self._logo_path = str(ctx.paths.assets_dir / "branding" / "logo.svg")
         self.setWindowTitle(f"{APP_NAME} · {APP_TAGLINE}")
         if icon_path:
@@ -222,6 +226,15 @@ class MainWindow(QMainWindow):
         layout.addWidget(sep)
         layout.addWidget(self.crumb_current)
         layout.addStretch(1)
+        layout.addWidget(caps_label("Device", "Breadcrumb", 1.5))
+        self.device_combo = QComboBox()
+        self.device_combo.setMinimumWidth(240)
+        self.device_combo.setToolTip("The active device every page works with")
+        self.device_combo.activated.connect(self._on_device_combo)
+        layout.addWidget(self.device_combo)
+        self.active.identities_changed.connect(self._rebuild_device_combo)
+        self.active.current_changed.connect(self._on_active_changed)
+        self._rebuild_device_combo(())
         self.update_button = QPushButton("")
         self.update_button.setProperty("primary", True)
         self.update_button.setVisible(False)
@@ -361,10 +374,50 @@ class MainWindow(QMainWindow):
                 position = [k for k, *_ in NAVIGATION].index(key) + 1
                 self.nav.item(item_index).setToolTip(f"Ctrl+{position}")
 
+    # ------------------------------------------------------------------ active device
+    def _rebuild_device_combo(self, identities: tuple[AndroidIdentity, ...]) -> None:
+        """Repopulate the top-bar picker from the connected devices."""
+        combo = self.device_combo
+        combo.blockSignals(True)
+        combo.clear()
+        if not identities:
+            combo.addItem("No device connected", None)
+            combo.setEnabled(False)
+        else:
+            for ident in identities:
+                combo.addItem(
+                    f"{ident.display_name} · {ident.source}/{ident.state}",
+                    ActiveDeviceModel.key_of(ident),
+                )
+            combo.setEnabled(True)
+            index = combo.findData(self.active.current_key)
+            combo.setCurrentIndex(max(index, 0))
+        combo.blockSignals(False)
+
+    def _on_device_combo(self, index: int) -> None:
+        """User picked a device in the top bar."""
+        self.active.set_current_key(self.device_combo.itemData(index))
+
+    def _on_active_changed(self, identity: object) -> None:
+        """Sync the picker and fan the active device out to every page."""
+        index = self.device_combo.findData(self.active.current_key)
+        if index >= 0 and index != self.device_combo.currentIndex():
+            self.device_combo.blockSignals(True)
+            self.device_combo.setCurrentIndex(index)
+            self.device_combo.blockSignals(False)
+        self._broadcast_active(identity if isinstance(identity, AndroidIdentity) else None)
+
+    def _broadcast_active(self, identity: AndroidIdentity | None) -> None:
+        self.dashboard.set_active(identity)
+        self.firmware_panel.set_active(identity)
+        self.recovery_panel.set_active(identity)
+        self.tools_panel.set_active(identity)
+
     def _run_from_tools(self, op: object, identity: object) -> None:
         """Open Flash & Recovery and start an operation chosen on the Manufacturer Tools page."""
+        if isinstance(identity, AndroidIdentity):
+            self.active.set_current_key(ActiveDeviceModel.key_of(identity))
         self.show_page("recovery")
-        self.recovery_panel.select_identity(identity)
         self.recovery_panel.start_operation(op)  # type: ignore[arg-type]
 
     def _show_tools(self) -> None:
@@ -403,8 +456,9 @@ class MainWindow(QMainWindow):
         self.device_panel.set_busy(False)
         if not isinstance(outcome, RefreshOutcome):
             return
-        self.dashboard.update_scan(outcome)
-        self.firmware_panel.set_identities(outcome.identities)
+        self.active.set_identities(outcome.identities)
+        self.dashboard.update_scan(outcome, self.active.current)
+        self._broadcast_active(self.active.current)
         self._ctx.diagnostics_service.observe(outcome)
         self.diagnostics_panel.set_outcome(outcome)
         auto = self._ctx.diagnostics_service.run(outcome, self._ctx.tools)
@@ -412,8 +466,6 @@ class MainWindow(QMainWindow):
         self.dashboard.show_diagnosis(
             auto.worst.label, len(auto.findings), recs[0] if recs else None
         )
-        self.recovery_panel.set_identities(outcome.identities)
-        self.tools_panel.set_identities(outcome.identities)
         self.device_panel.update_scan(outcome)
         scan = outcome.scan
         if scan.success:

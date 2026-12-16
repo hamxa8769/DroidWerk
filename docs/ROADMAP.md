@@ -65,6 +65,15 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] GitHub Releases update check, verified download, side-by-side install and restart
 - [x] Release workflow attaches the Windows zip and its SHA-256
 
+## 🧭 Phase 7: Guided firmware workflow (in progress)
+
+- [x] One active device shared by every page, with a top-bar picker when several are connected (v0.8.0)
+- [x] One-click install of Google's official platform-tools, verified against Google's published checksum (v0.8.0)
+- [ ] Find and download the official firmware for the connected device (Pixel factory images / full OTA first)
+- [ ] Guided flash: plain-language data-loss outcome, downgrade and battery guards, typed confirmation
+- [ ] Automatic safety backup (restore image for the exact current build) before any flash
+- [ ] Verified on a real phone (needs platform-tools on the test machine)
+
 ## v1.0: Production readiness for the supported scope
 
 - [ ] Verify ADB identification, reboot operations and diagnostics on real phones (at least one per plugin brand)

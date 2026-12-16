@@ -163,9 +163,7 @@ def test_firmware_panel_lists_and_checks_compatibility(window: MainWindow, tmp_p
     assert panel.count_badge.text() == "1 PACKAGE"
     panel.table.selectRow(0)
     assert panel.compat_badge.tone() == "warning"  # no device -> unknown
-    panel.set_identities(
-        (AndroidIdentity(serial="S1", source="adb", state="device", codename="cheetah"),)
-    )
+    panel.set_active(AndroidIdentity(serial="S1", source="adb", state="device", codename="cheetah"))
     assert panel.compat_badge.tone() == "danger"  # codename mismatch
 
 
@@ -215,7 +213,8 @@ def test_recovery_panel_dry_run_reboot(qapp, tmp_path) -> None:  # type: ignore[
     win = MainWindow(ctx)
     win._on_refresh_finished(ctx.device_manager.refresh())
     panel = win.recovery_panel
-    assert panel.device_combo.count() == 3
+    assert win.device_combo.count() == 3
+    assert panel.selected_identity() is not None
     assert panel.guide_combo.currentData() == "generic" or panel.guide_text.text()
     outcome = ctx.operation_manager.run(
         RebootOperation("recovery"), panel.build_context({"owner": True}), confirm=lambda p: True
@@ -286,7 +285,7 @@ def test_tools_panel_matches_brand_and_routes_operation(window: MainWindow) -> N
     )
     started = []
     window.recovery_panel.start_operation = lambda op: started.append(op)  # type: ignore[method-assign]
-    window.tools_panel.set_identities((pixel,))
+    window.active.set_identities((pixel,))
     names = [s.folder for s, _ in window.tools_panel.matched_states()]
     assert names == ["google"]
     assert window.tools_panel.cards.count() == 1

@@ -118,15 +118,18 @@ database, logs, firmware library, reports and backups in `%LOCALAPPDATA%\DroidWe
 
 ### Connect a phone over ADB
 
-1. Install Google's **[SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)**
-   (unzip anywhere, e.g. `C:\platform-tools`). DroidWerk never bundles or downloads them.
-2. In DroidWerk open **Settings → Platform-tools folder**, choose that folder and click **Detect**
-   (or add it to `PATH`, or install via Android Studio; these are found automatically).
-3. On the phone: **Settings → About phone →** tap **Build number** 7 times, then
+1. Get Google's **SDK Platform-Tools**, either way:
+   - In DroidWerk open **Settings → Platform-tools folder** and click **Download official tools**.
+     DroidWerk fetches them from Google (`dl.google.com`), verifies Google's published checksum
+     and installs them into its own data folder. Nothing is added to `PATH`.
+   - Or install the **[SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools)**
+     yourself (or via Android Studio / `PATH`) and point **Browse → Detect** at the folder.
+2. On the phone: **Settings → About phone →** tap **Build number** 7 times, then
    **Developer options → USB debugging**.
-4. Connect the cable, unlock the phone and accept **Allow USB debugging?**
-5. The device appears in **Device Manager** with its confirmed model and Android version.
-   Samsung and some other brands may need the manufacturer's USB driver on Windows.
+3. Connect the cable, unlock the phone and accept **Allow USB debugging?**
+4. The device appears in **Device Manager** with its confirmed model and Android version, and in
+   the **top-bar device picker** that every page follows. Connect several phones and choose the
+   active one from that picker. Samsung and some brands may need the manufacturer's USB driver.
 
 DroidWerk only runs `adb devices -l`, `adb shell getprop`, `fastboot devices` and
 `fastboot getvar all`. It never installs, reboots, flashes or changes anything on the device.

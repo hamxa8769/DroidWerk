@@ -6,7 +6,6 @@ from typing import Any
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
-    QComboBox,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -32,7 +31,7 @@ class ToolsPanel(QWidget):
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._ctx = ctx
-        self._identities: list[AndroidIdentity] = []
+        self._active: AndroidIdentity | None = None
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 28, 32, 28)
         layout.setSpacing(12)
@@ -42,10 +41,8 @@ class ToolsPanel(QWidget):
             "through the 10-step safety workflow on the Flash & Recovery page.",
             eyebrow="Plugins",
         )
-        self.device_combo = QComboBox()
-        self.device_combo.setMinimumWidth(320)
-        self.device_combo.currentIndexChanged.connect(self.refresh_cards)
-        header.action_row.addWidget(self.device_combo)
+        self.device_badge = Badge("NO DEVICE", "muted")
+        header.action_row.addWidget(self.device_badge)
         layout.addWidget(header)
         self.status = QLabel()
         self.status.setObjectName("PageSubtitle")
@@ -57,25 +54,20 @@ class ToolsPanel(QWidget):
         layout.addStretch(1)
         self.refresh_cards()
 
-    def set_identities(self, identities: tuple[AndroidIdentity, ...]) -> None:
-        """Update the device selector (keeps the current choice when possible)."""
-        keys = [f"{i.serial}|{i.source}|{i.state}" for i in identities]
-        if keys == [f"{i.serial}|{i.source}|{i.state}" for i in self._identities]:
-            return
-        current = self.device_combo.currentData()
-        self._identities = list(identities)
-        self.device_combo.blockSignals(True)
-        self.device_combo.clear()
-        for ident, key in zip(identities, keys, strict=True):
-            self.device_combo.addItem(f"{ident.display_name} · {ident.source}/{ident.state}", key)
-        self.device_combo.setCurrentIndex(max(self.device_combo.findData(current), 0))
-        self.device_combo.blockSignals(False)
+    def set_active(self, identity: AndroidIdentity | None) -> None:
+        """Follow the globally selected active device and rebuild the plugin cards."""
+        self._active = identity
+        if identity is None:
+            self.device_badge.update_badge("NO DEVICE", "muted")
+        else:
+            self.device_badge.update_badge(
+                f"{identity.display_name} · {identity.source}/{identity.state}".upper(), "info"
+            )
         self.refresh_cards()
 
     def selected_identity(self) -> AndroidIdentity | None:
-        """The chosen device."""
-        index = self.device_combo.currentIndex()
-        return self._identities[index] if 0 <= index < len(self._identities) else None
+        """The active device."""
+        return self._active
 
     def matched_states(self) -> list[tuple[PluginState, dict[str, Any]]]:
         """Plugin states matching the selected device, with detection data."""

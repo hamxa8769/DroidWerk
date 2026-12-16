@@ -24,6 +24,14 @@ from app.core.logging_config import SensitiveValueRegistry  # noqa: E402
 from app.database.database import Database  # noqa: E402
 
 
+@pytest.fixture(scope="session")
+def qapp() -> object:
+    """A single offscreen QApplication for tests that construct Qt objects."""
+    from PySide6.QtWidgets import QApplication
+
+    return QApplication.instance() or QApplication([])
+
+
 @pytest.fixture
 def db() -> Iterator[Database]:
     """Fresh, migrated in-memory database."""
