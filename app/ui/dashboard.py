@@ -16,6 +16,7 @@ from PySide6.QtWidgets import (
 )
 
 from app.communication.usb_vendors import VendorKind
+from app.core.android_service import AndroidIdentity
 from app.core.application import AppContext
 from app.core.device_manager import RefreshOutcome
 from app.database.database import DatabaseError
@@ -71,6 +72,8 @@ class DashboardPage(QWidget):
     def __init__(self, ctx: AppContext, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self._ctx = ctx
+        self._active: AndroidIdentity | None = None
+        self._android_polled = False
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 28, 32, 28)
         layout.setSpacing(18)
@@ -159,8 +162,10 @@ class DashboardPage(QWidget):
             for col, value in enumerate(values):
                 self.recent.setItem(row, col, QTableWidgetItem(value))
 
-    def update_scan(self, outcome: RefreshOutcome) -> None:
-        """Reflect a new USB scan in the hero and cards."""
+    def update_scan(self, outcome: RefreshOutcome, active: AndroidIdentity | None = None) -> None:
+        """Reflect a new USB scan in the hero and cards, focused on the active device."""
+        self._active = active
+        self._android_polled = outcome.android is not None
         scan = outcome.scan
         hero = self.hero
         usb = self.cards["usb"]
@@ -205,9 +210,14 @@ class DashboardPage(QWidget):
             chip = vendor.name if vendor and vendor.kind is VendorKind.CHIPSET else "Unknown"
             self.cards["manufacturer"].set_value(oem)
             self.cards["chipset"].set_value(chip)
-        self._apply_identity(outcome)
+        self._apply_identity(self._active)
         if outcome.recorded:
             self.refresh_storage()
+
+    def set_active(self, identity: AndroidIdentity | None) -> None:
+        """Re-apply the confirmed-identity overlay when the active device changes."""
+        self._active = identity
+        self._apply_identity(identity)
 
     def show_diagnosis(self, worst: str, count: int, top: str | None) -> None:
         """Show the latest automatic diagnosis on the Diagnostics card."""
@@ -216,21 +226,20 @@ class DashboardPage(QWidget):
             top or "No action needed",
         )
 
-    def _apply_identity(self, outcome: RefreshOutcome) -> None:
-        """Overlay confirmed ADB/Fastboot facts on the hero and cards."""
+    def _apply_identity(self, active: AndroidIdentity | None) -> None:
+        """Overlay the active device's confirmed ADB/Fastboot facts on the hero and cards."""
         model, android = self.cards["model"], self.cards["android"]
-        identities = outcome.identities
-        if not identities:
+        if active is None:
             note = (
                 "Install SDK Platform-Tools (see Settings)"
-                if outcome.android is None
+                if not self._android_polled
                 else "Enable USB debugging to confirm"
             )
             model.set_value("Needs ADB", note)
             android.set_value("Needs ADB", note)
             return
 
-        best = next((i for i in identities if i.model), identities[0])
+        best = active
         hero = self.hero
         hero.pulse.set_state("connected")
         hero.title.setText(best.display_name)

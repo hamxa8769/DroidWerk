@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QListWidget,
     QMessageBox,
+    QProgressBar,
     QPushButton,
     QSpinBox,
     QVBoxLayout,
@@ -26,11 +27,13 @@ from PySide6.QtWidgets import (
 from app.communication.platform_tools import PLATFORM_TOOLS_URL
 from app.core.application import AppContext
 from app.core.backup_manager import BackupError
+from app.core.cancellation import CancelToken, ProgressCallback
 from app.core.configuration import LOG_LEVELS
 from app.database.database import DatabaseError
 from app.ui.theme import PALETTE
 from app.ui.updates_card import UpdatesCard
 from app.ui.widgets import PageHeader, caps_label
+from app.ui.workers import ProgressRunner
 
 
 class SettingsPanel(QWidget):
@@ -89,9 +92,16 @@ class SettingsPanel(QWidget):
         browse.clicked.connect(self._browse_tools)
         self.detect_button = QPushButton("Detect")
         self.detect_button.clicked.connect(self.detect_tools)
+        self.install_button = QPushButton("Download official tools")
+        self.install_button.setToolTip(
+            "Download Google's Android SDK Platform-Tools and install them into the DroidWerk "
+            "data folder (verified by Google's published SHA-1)."
+        )
+        self.install_button.clicked.connect(self.install_tools)
         tools_row.addWidget(self.tools_dir)
         tools_row.addWidget(browse)
         tools_row.addWidget(self.detect_button)
+        tools_row.addWidget(self.install_button)
         form.addRow("Platform-tools folder", tools_row)
         self.tools_status = QLabel()
         self.tools_status.setObjectName("MonoValue")
@@ -99,6 +109,13 @@ class SettingsPanel(QWidget):
         self.tools_status.setMinimumWidth(560)
         self.tools_status.setOpenExternalLinks(True)
         form.addRow("", self.tools_status)
+        self.install_progress = QProgressBar()
+        self.install_progress.setVisible(False)
+        form.addRow("", self.install_progress)
+        self._tools_runner = ProgressRunner(self)
+        self._tools_runner.progress.connect(self._on_install_progress)
+        self._tools_runner.finished.connect(self._on_install_finished)
+        self._tools_runner.failed.connect(self._on_install_failed)
 
         paths = ctx.paths
         for label, value in (
@@ -315,6 +332,54 @@ class SettingsPanel(QWidget):
         self._ctx.reload_platform_tools()
         self._show_tools()
         self.tools_changed.emit()
+
+    def install_tools(self) -> None:
+        """Download and install Google's platform-tools after confirmation."""
+        if self._tools_runner.busy:
+            return
+        answer = QMessageBox.question(
+            self,
+            "Download platform-tools",
+            "Download the official Android SDK Platform-Tools from Google "
+            "(dl.google.com) and install them into the DroidWerk data folder?\n\n"
+            "The download is verified against Google's published checksum. No system "
+            "setting is changed and nothing is added to PATH.",
+            QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+        install = self._ctx.install_platform_tools
+
+        def work(progress: ProgressCallback, cancel: CancelToken) -> object:
+            install(progress, cancel)
+            return None
+
+        if self._tools_runner.submit(work):
+            self.install_button.setEnabled(False)
+            self.detect_button.setEnabled(False)
+            self.install_progress.setRange(0, 0)  # busy until the first progress tick
+            self.install_progress.setVisible(True)
+            self.tools_status.setText("Downloading platform-tools from dl.google.com…")
+
+    def _on_install_progress(self, done: int, total: int) -> None:
+        self.install_progress.setRange(0, max(total, 1))
+        self.install_progress.setValue(done)
+
+    def _on_install_finished(self, _result: object) -> None:
+        self.install_progress.setVisible(False)
+        self.install_button.setEnabled(True)
+        self.detect_button.setEnabled(True)
+        self.tools_dir.setText(self._ctx.settings.platform_tools_dir)
+        self._show_tools()
+        self.tools_changed.emit()
+
+    def _on_install_failed(self, message: str) -> None:
+        self.install_progress.setVisible(False)
+        self.install_button.setEnabled(True)
+        self.detect_button.setEnabled(True)
+        self._show_tools()
+        self.tools_status.setText(f"Install failed: {message}")
 
     def save(self) -> None:
         """Validate, persist and announce the new settings."""

@@ -51,6 +51,13 @@ and OTA sideloading exist only as **dry-run plans**.
 - Packages are extracted with path-traversal and size checks, into a new folder beside the running version. The current version is never overwritten.
 - Tokens for private repositories are read from the environment per request and never stored or logged.
 
+## Platform-tools installer rules (v0.8)
+
+- Only Google's own URLs are contacted: the package manifest and the archive, both on `dl.google.com` over HTTPS. No device or user data is sent.
+- Only the newest **stable** platform-tools build is chosen (preview/dev channels are ignored).
+- The download must match both the size and the SHA-1 checksum published in Google's manifest, or it is deleted and nothing is installed.
+- Tools are extracted (with path-traversal and size checks) into `data/platform-tools`. `PATH` and other system settings are left untouched.
+
 ## Engineering rules
 
 1. Identify the device, verify the connection and validate compatibility before any action.

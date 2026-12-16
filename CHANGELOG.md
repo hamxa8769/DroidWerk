@@ -6,8 +6,20 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-17
+
+### Added
+- One shared **active device**: a top-bar picker lists every connected phone, auto-selects it
+  when only one is present, and the Dashboard, Firmware, Flash & Recovery and Manufacturer
+  Tools pages all follow the same selection (`app/ui/active_device.py`).
+- **Download official tools** in Settings: fetches Google's Android SDK Platform-Tools straight
+  from `dl.google.com`, verifies the size and the SHA-1 published in Google's own package
+  manifest, and installs them into `data/platform-tools` without touching PATH or any system
+  setting (`app/core/tools_installer.py`). First step of the guided firmware workflow (Phase 7).
+
 ### Changed
 - The repository is now public: update checks work without a GitHub token.
+- Per-page device selectors were removed in favour of the single top-bar picker.
 
 ## [0.7.1] - 2026-12-16
 
