@@ -6,6 +6,11 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-16
+
+### Fixed
+- Updater: network time-outs and resets during a download or metadata read now produce a clear "Download interrupted" error instead of a raw exception, and truncated downloads are detected by the expected length. Found while verifying v0.7.0 against the live release.
+
 ## [0.7.0] - 2026-12-16
 
 ### Added
