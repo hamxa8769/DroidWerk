@@ -22,15 +22,15 @@ from plugins.base.manufacturer import ManufacturerPlugin
 
 class MyBrandPlugin(ManufacturerPlugin):
     metadata = PluginMetadata(
-        name="mybrand",              # must equal the folder name
-        version="1.0.0",             # semantic version
+        name="mybrand",  # must equal the folder name
+        version="1.0.0",  # semantic version
         kind="manufacturer",
         manufacturer="MyBrand",
         description="MyBrand devices",
     )
-    brands = ("mybrand",)            # matched against ro.product.manufacturer / brand
-    usb_vendor_ids = ("1234",)       # detection hint only
-    guide_key = "generic"            # key in app/recovery/official_recovery.GUIDES
+    brands = ("mybrand",)  # matched against ro.product.manufacturer / brand
+    usb_vendor_ids = ("1234",)  # detection hint only
+    guide_key = "generic"  # key in app/recovery/official_recovery.GUIDES
     operations = ("reboot:system", "reboot:recovery")
     unsupported = (
         UnsupportedOperation(
@@ -75,6 +75,7 @@ The contract checks in `tests/plugin_contract.py` run against every bundled plug
 ```python
 from tests.plugin_contract import assert_plugin_contract
 from plugins.mybrand.plugin import PLUGIN
+
 
 def test_mybrand_contract():
     assert_plugin_contract(PLUGIN)
