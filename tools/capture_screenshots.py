@@ -65,7 +65,7 @@ def main_capture() -> int:
     ctx.firmware_manager.import_package(
         ImportRequest(pkg, "Demo download page", hashlib.sha256(pkg.read_bytes()).hexdigest())
     )
-    window = MainWindow(ctx)
+    window = MainWindow(ctx, check_updates=False)
     window.resize(1440, 900)
     window.show()
 

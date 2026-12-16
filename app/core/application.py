@@ -22,6 +22,7 @@ from app.core.device_manager import DeviceManager
 from app.core.logging_config import configure_logging, get_logger
 from app.core.operation_manager import OperationManager
 from app.core.plugin_manager import PluginManager
+from app.core.updater import Updater
 from app.database.database import Database
 from app.database.repositories import (
     DeviceRepository,
@@ -66,8 +67,14 @@ class AppContext:
     operation_manager: OperationManager
     plugin_manager: PluginManager
     backup_manager: BackupManager
+    updater: Updater
     startup_messages: list[str]
     tool_runner: CommandRunner | None = None
+
+    def rebuild_updater(self) -> Updater:
+        """Point the updater at the repository currently in settings."""
+        self.updater = Updater(self.paths.data_dir / "updates", self.settings.update_repository)
+        return self.updater
 
     def reload_platform_tools(self) -> PlatformTools:
         """Locate adb/fastboot again (after the folder setting changes) and rewire services."""
@@ -174,6 +181,7 @@ def build_context(
         operation_manager=OperationManager(operations_repo, lambda: device_manager.android),
         plugin_manager=plugin_manager,
         backup_manager=backup_manager,
+        updater=Updater(paths.data_dir / "updates", settings.update_repository),
         startup_messages=startup_messages,
         tool_runner=tool_runner,
     )

@@ -25,6 +25,7 @@ from app import APP_NAME, APP_TAGLINE, __version__
 from app.core.application import AppContext
 from app.core.device_manager import RefreshOutcome
 from app.core.logging_config import attach_handler, get_logger
+from app.core.updater import CheckStatus, UpdateCheck
 from app.ui.dashboard import DashboardPage
 from app.ui.device_panel import DevicePanel
 from app.ui.diagnostics_panel import DiagnosticsPanel
@@ -76,7 +77,11 @@ class MainWindow(QMainWindow):
     """Top-level window. Owns the USB polling timer and routes results to pages."""
 
     def __init__(
-        self, ctx: AppContext, icon_path: str | None = None, parent: QWidget | None = None
+        self,
+        ctx: AppContext,
+        icon_path: str | None = None,
+        parent: QWidget | None = None,
+        check_updates: bool = True,
     ) -> None:
         super().__init__(parent)
         self._ctx = ctx
@@ -127,6 +132,11 @@ class MainWindow(QMainWindow):
         self.nav.setCurrentRow(0)
 
         self._install_shortcuts()
+        self.settings_panel.updates.update_available.connect(self._on_update_available)
+        self._update_runner = BackgroundRunner(self)
+        self._update_runner.finished.connect(self._on_startup_update_check)
+        if check_updates and ctx.settings.check_updates_on_start:
+            QTimer.singleShot(2500, self._start_update_check)
         for message in ctx.startup_messages:
             log.warning(message)
 
@@ -212,6 +222,11 @@ class MainWindow(QMainWindow):
         layout.addWidget(sep)
         layout.addWidget(self.crumb_current)
         layout.addStretch(1)
+        self.update_button = QPushButton("")
+        self.update_button.setProperty("primary", True)
+        self.update_button.setVisible(False)
+        self.update_button.clicked.connect(lambda: self.show_page("settings"))
+        layout.addWidget(self.update_button)
         self.tools_chip = Badge("ADB · CHECKING", "muted")
         self.usb_chip = Badge("USB · STARTING", "muted")
         layout.addWidget(self.tools_chip)
@@ -317,6 +332,20 @@ class MainWindow(QMainWindow):
             self.recovery_panel.reload_firmware()
         if key == "history":
             self.history_panel.reload()
+
+    def _start_update_check(self) -> None:
+        updater, include = self._ctx.updater, self._ctx.settings.include_prereleases
+        self._update_runner.submit(lambda: updater.check(include))
+
+    def _on_startup_update_check(self, result: object) -> None:
+        if isinstance(result, UpdateCheck):
+            self.settings_panel.updates.show_check(result)
+            if result.status is CheckStatus.ERROR:
+                log.info("Startup update check: %s", result.message)
+
+    def _on_update_available(self, version: str) -> None:
+        self.update_button.setText(f"Update available · v{version}")
+        self.update_button.setVisible(True)
 
     def _install_shortcuts(self) -> None:
         """Ctrl+R refreshes; Ctrl+1 to Ctrl+9 open the nine pages."""

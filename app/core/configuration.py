@@ -78,6 +78,9 @@ class Settings:
         auto_refresh: Whether the USB device list refreshes on a timer.
         log_level: Minimum level written to the log file and log view.
         platform_tools_dir: Folder containing adb/fastboot. Empty means "search automatically".
+        check_updates_on_start: Look for a newer GitHub release when the app starts.
+        include_prereleases: Offer pre-release versions too.
+        update_repository: GitHub ``owner/name`` that publishes releases.
     """
 
     dry_run: bool = True
@@ -85,6 +88,9 @@ class Settings:
     auto_refresh: bool = True
     log_level: str = "INFO"
     platform_tools_dir: str = ""
+    check_updates_on_start: bool = True
+    include_prereleases: bool = False
+    update_repository: str = "hamxa8769/DroidWerk"
     _store: SettingsStore | None = field(default=None, repr=False, compare=False)
 
     MIN_POLL_MS = 1000
@@ -109,6 +115,13 @@ class Settings:
         raw_tools = store.get("platform_tools_dir")
         if raw_tools is not None:
             settings.platform_tools_dir = raw_tools
+        for key in ("check_updates_on_start", "include_prereleases"):
+            raw = store.get(key)
+            if raw is not None:
+                setattr(settings, key, raw == "1")
+        raw_repo = store.get("update_repository")
+        if raw_repo and raw_repo.count("/") == 1:
+            settings.update_repository = raw_repo
         return settings
 
     @classmethod
@@ -127,3 +140,8 @@ class Settings:
         self._store.set("usb_poll_interval_ms", str(self.usb_poll_interval_ms))
         self._store.set("log_level", self.log_level)
         self._store.set("platform_tools_dir", self.platform_tools_dir.strip())
+        self._store.set("check_updates_on_start", "1" if self.check_updates_on_start else "0")
+        self._store.set("include_prereleases", "1" if self.include_prereleases else "0")
+        if self.update_repository.strip().count("/") != 1:
+            raise ValueError("Update repository must look like owner/name")
+        self._store.set("update_repository", self.update_repository.strip())

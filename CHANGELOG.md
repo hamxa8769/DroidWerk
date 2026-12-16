@@ -6,6 +6,15 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-16
+
+### Added
+- In-app updater (`app/core/updater.py`): GitHub Releases check with semantic-version comparison and optional pre-releases, release notes, streamed download with progress and cancel, mandatory SHA-256 verification, safe extraction (no path traversal) into a side-by-side folder, and restart into the new version.
+- Settings → Updates card, a top-bar "Update available" button and an optional background check on start-up.
+- Optional `DROIDWERK_GITHUB_TOKEN` / `GITHUB_TOKEN` for private repositories: read per request, never stored or logged.
+- The build script writes `DroidWerk-<version>-win64.zip.sha256`. The release workflow now runs on published releases and attaches both files.
+- 20 new tests (272 total).
+
 ## [0.6.0] - 2026-12-16
 
 ### Added

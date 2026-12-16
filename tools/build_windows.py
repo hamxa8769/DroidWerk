@@ -5,13 +5,15 @@ Usage (from the project root)::
     .venv\\Scripts\\python -m pip install -r requirements-build.txt
     .venv\\Scripts\\python tools\\build_windows.py
 
-Output: ``dist/DroidWerk/DroidWerk.exe`` (one-folder build) and
-``dist/DroidWerk-<version>-win64.zip``.
+Output: ``dist/DroidWerk/DroidWerk.exe`` (one-folder build),
+``dist/DroidWerk-<version>-win64.zip`` and ``dist/DroidWerk-<version>-win64.zip.sha256``
+(the in-app updater refuses packages without a matching checksum file).
 The packaged app stores its data in ``%LOCALAPPDATA%\\DroidWerk``.
 """
 
 from __future__ import annotations
 
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -67,8 +69,13 @@ def main() -> int:
         root_dir=ROOT / "dist",
         base_dir="DroidWerk",
     )
+    zip_path = Path(archive)
+    digest = hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    checksum = zip_path.with_name(zip_path.name + ".sha256")
+    checksum.write_text(f"{digest}  {zip_path.name}\n", encoding="utf-8")
     print(f"Built {dist / 'DroidWerk.exe'}")
     print(f"Archive {archive}")
+    print(f"SHA-256 {digest}")
     return 0
 
 

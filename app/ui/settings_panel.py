@@ -29,6 +29,7 @@ from app.core.backup_manager import BackupError
 from app.core.configuration import LOG_LEVELS
 from app.database.database import DatabaseError
 from app.ui.theme import PALETTE
+from app.ui.updates_card import UpdatesCard
 from app.ui.widgets import PageHeader, caps_label
 
 
@@ -125,6 +126,8 @@ class SettingsPanel(QWidget):
         buttons.addWidget(self.status)
         buttons.addWidget(self.save_button)
         layout.addLayout(buttons)
+        self.updates = UpdatesCard(ctx)
+        layout.addWidget(self.updates)
         layout.addWidget(self._build_backups())
         layout.addStretch(1)
         self.load()
@@ -322,6 +325,7 @@ class SettingsPanel(QWidget):
         s.auto_refresh = self.auto_refresh.isChecked()
         s.usb_poll_interval_ms = self.poll.value() * 1000
         s.log_level = self.log_level.currentText()
+        self.updates.apply_to_settings()
         tools_changed = s.platform_tools_dir != self.tools_dir.text().strip()
         s.platform_tools_dir = self.tools_dir.text().strip()
         try:
@@ -330,6 +334,7 @@ class SettingsPanel(QWidget):
             self.status.setText(f"Not saved: {exc}")
             return
         self._ctx.apply_log_level()
+        self._ctx.rebuild_updater()
         if tools_changed:
             self.detect_tools()
         self.status.setText("Saved.")
