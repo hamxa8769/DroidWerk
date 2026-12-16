@@ -107,9 +107,9 @@ updates*). A release installs only if it has a `DroidWerk-<version>-win64.zip` a
 `.sha256` asset. The new version is extracted next to the current one in
 `%LOCALAPPDATA%\DroidWerk\updates\`, and *Restart into new version* launches it.
 
-The repository is private, so update checks need a GitHub token with read access in the
-`DROIDWERK_GITHUB_TOKEN` environment variable. DroidWerk never stores the token. If the
-repository is made public, no token is needed.
+The repository is public, so update checks need no account or token. Current releases are
+pre-releases: tick *Include pre-releases* in **Settings → Updates** to see them. A token in
+`DROIDWERK_GITHUB_TOKEN` is only needed for a private fork; DroidWerk never stores it.
 
 ### Packaged app
 
