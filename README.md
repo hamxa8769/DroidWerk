@@ -48,6 +48,7 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 | iOS identification: name, model, iOS version, build, CPU and battery via libimobiledevice | ✅ Done (read-only) |
 | Battery health: level, status, health, temperature, voltage from `dumpsys battery` | ✅ Done (read-only) |
 | Live Device: scrcpy screen mirror (view-only / record) and a live logcat viewer with filters | ✅ Done (read-only) |
+| Official Pixel firmware download: terms-gated, from `dl.google.com`, SHA-256 verified into the library | ✅ Done (download only) |
 | USB sightings matched to ADB/Fastboot serials, confirmed history records | ✅ Done |
 | Firmware library: single-pass copy + SHA-256, sidecar `.sha256` and Odin `.tar.md5` verification, cancellable | ✅ Done |
 | Package metadata: Google factory images, AOSP OTA packages, Samsung Odin components | ✅ Done (read-only) |

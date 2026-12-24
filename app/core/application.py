@@ -40,6 +40,7 @@ from app.diagnostics.boot_diagnostics import BootMonitor
 from app.diagnostics.report_generator import ReportGenerator
 from app.diagnostics.service import DiagnosticsService
 from app.firmware.firmware_manager import FirmwareManager
+from app.firmware.pixel_catalog import PixelCatalog
 
 log = get_logger("app")
 
@@ -69,6 +70,7 @@ class AppContext:
     tools_installer: ToolsInstaller
     scrcpy: ScrcpyLauncher
     firmware_manager: FirmwareManager
+    pixel_catalog: PixelCatalog
     diagnostics_service: DiagnosticsService
     report_generator: ReportGenerator
     operation_manager: OperationManager
@@ -217,6 +219,7 @@ def build_context(
             )
         ),
         firmware_manager=FirmwareManager(paths.firmware_dir, firmware_repo),
+        pixel_catalog=PixelCatalog(),
         diagnostics_service=DiagnosticsService(BootMonitor()),
         report_generator=ReportGenerator(paths.reports_dir, diagnostics_repo),
         operation_manager=OperationManager(operations_repo, lambda: device_manager.android),

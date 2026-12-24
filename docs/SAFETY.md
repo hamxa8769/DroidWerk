@@ -68,6 +68,13 @@ and OTA sideloading exist only as **dry-run plans**.
 - The download must match both the size and the SHA-1 checksum published in Google's manifest, or it is deleted and nothing is installed.
 - Tools are extracted (with path-traversal and size checks) into `data/platform-tools`. `PATH` and other system settings are left untouched.
 
+## Pixel firmware download rules (v0.11)
+
+- Builds are read only from Google's own factory-image and full-OTA pages, and downloaded only from `dl.google.com`, over HTTPS. No device or user data is sent.
+- Google's Terms and Conditions are **never** accepted automatically: the user ticks "I accept" in the dialog, and only then is the acceptance cookie sent.
+- Every download is checked against the SHA-256 Google publishes; a mismatch deletes the file and nothing is added to the library.
+- This feature finds and downloads firmware only. Flashing is still not implemented (dry-run plans only).
+
 ## Engineering rules
 
 1. Identify the device, verify the connection and validate compatibility before any action.

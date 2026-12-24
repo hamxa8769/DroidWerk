@@ -72,7 +72,8 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] iOS device support (read-only): identity + battery via libimobiledevice; never Activation Lock bypass (v0.9.0)
 - [x] Android battery health (status, health, temperature, voltage) from `dumpsys battery` (v0.9.0)
 - [x] Live Device page: scrcpy screen mirror and a live logcat viewer, both read-only (v0.10.0)
-- [ ] Find and download the official firmware for the connected device (Pixel factory images / full OTA first)
+- [x] Find and download official Pixel firmware (factory / full OTA), terms-gated, SHA-256 verified (v0.11.0)
+- [ ] Extend guided firmware download beyond Pixel where an official source exists
 - [ ] Guided flash: plain-language data-loss outcome, downgrade and battery guards, typed confirmation
 - [ ] Automatic safety backup (restore image for the exact current build) before any flash
 - [ ] Verified on a real phone (needs platform-tools on the test machine)

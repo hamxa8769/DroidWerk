@@ -6,6 +6,21 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-25
+
+### Added
+- **Official Pixel firmware download** (`app/firmware/pixel_catalog.py`). For a connected Pixel,
+  DroidWerk reads Google's factory-image and full-OTA pages, lists the builds for that device,
+  and — after the user accepts Google's Terms and Conditions in the dialog — downloads the
+  chosen build straight from `dl.google.com`, verifies it against the SHA-256 Google publishes,
+  and adds it to the firmware library. **Finds and downloads only; nothing is flashed.** A
+  "Pixel firmware…" button on the Firmware Manager page is enabled when the active device is a
+  Google Pixel.
+
+### Notes
+- Only Google's own URLs are contacted; no device or user data is sent. The terms-acceptance
+  cookie is sent only after the user ticks "I accept".
+
 ## [0.10.0] - 2026-12-25
 
 ### Added
