@@ -15,6 +15,7 @@ from app.communication.connection_monitor import ConnectionMonitor
 from app.communication.ios_manager import AppleService, locate_idevice_tools
 from app.communication.platform_tools import PlatformTools, PlatformToolsLocator
 from app.communication.process import CommandRunner
+from app.communication.scrcpy_manager import ScrcpyLauncher, locate_scrcpy
 from app.communication.usb_manager import UsbBackend, UsbManager, default_backend
 from app.core.android_service import AndroidService
 from app.core.backup_manager import BackupError, BackupManager
@@ -66,6 +67,7 @@ class AppContext:
     tools_locator: PlatformToolsLocator
     tools: PlatformTools
     tools_installer: ToolsInstaller
+    scrcpy: ScrcpyLauncher
     firmware_manager: FirmwareManager
     diagnostics_service: DiagnosticsService
     report_generator: ReportGenerator
@@ -209,6 +211,11 @@ def build_context(
         tools_locator=locator,
         tools=tools,
         tools_installer=ToolsInstaller(paths.data_dir),
+        scrcpy=ScrcpyLauncher(
+            locate_scrcpy(
+                settings.platform_tools_dir, extra_dirs=(paths.data_dir / "platform-tools",)
+            )
+        ),
         firmware_manager=FirmwareManager(paths.firmware_dir, firmware_repo),
         diagnostics_service=DiagnosticsService(BootMonitor()),
         report_generator=ReportGenerator(paths.reports_dir, diagnostics_repo),

@@ -71,6 +71,7 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] One-click install of Google's official platform-tools, verified against Google's published checksum (v0.8.0)
 - [x] iOS device support (read-only): identity + battery via libimobiledevice; never Activation Lock bypass (v0.9.0)
 - [x] Android battery health (status, health, temperature, voltage) from `dumpsys battery` (v0.9.0)
+- [x] Live Device page: scrcpy screen mirror and a live logcat viewer, both read-only (v0.10.0)
 - [ ] Find and download the official firmware for the connected device (Pixel factory images / full OTA first)
 - [ ] Guided flash: plain-language data-loss outcome, downgrade and battery guards, typed confirmation
 - [ ] Automatic safety backup (restore image for the exact current build) before any flash

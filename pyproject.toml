@@ -1,6 +1,6 @@
 [project]
 name = "droidwerk"
-version = "0.9.0"
+version = "0.10.0"
 description = "DroidWerk: a modular, owner-authorized Android servicing and diagnostics suite for Windows."
 readme = "README.md"
 requires-python = ">=3.11"
