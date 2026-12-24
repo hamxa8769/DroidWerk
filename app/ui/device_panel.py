@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
+    QFileDialog,
     QFrame,
     QHBoxLayout,
     QHeaderView,
@@ -18,7 +21,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from app.communication.ios_manager import LIBIMOBILEDEVICE_URL, AppleIdentity
+from app.communication.ios_manager import LIBIMOBILEDEVICE_URL, AppleIdentity, AppleService
 from app.communication.platform_tools import PLATFORM_TOOLS_URL, PlatformTools
 from app.communication.usb_manager import UsbDevice
 from app.core.android_service import AndroidIdentity
@@ -26,6 +29,7 @@ from app.core.device_manager import RefreshOutcome
 from app.core.logging_config import mask_identifier
 from app.ui.theme import PALETTE
 from app.ui.widgets import Badge, PageHeader, caps_label
+from app.ui.workers import BackgroundRunner
 
 COLUMNS = ["DEVICE", "VENDOR HINT", "VID:PID", "MODE HINT", "DRIVER", "IDENTIFIER"]
 ANDROID_COLUMNS = [
@@ -37,7 +41,7 @@ ANDROID_COLUMNS = [
     "SOURCE",
     "IDENTIFIER",
 ]
-IOS_COLUMNS = ["DEVICE", "MODEL", "iOS", "BATTERY", "ARCHITECTURE", "IDENTIFIER"]
+IOS_COLUMNS = ["DEVICE", "MODEL", "iOS", "BATTERY", "STORAGE", "IDENTIFIER"]
 
 _STATE_COLORS = {
     "device": PALETTE["success"],
@@ -107,6 +111,10 @@ class DevicePanel(QWidget):
         self._devices: list[UsbDevice] = []
         self._identities: list[AndroidIdentity] = []
         self._apple: list[AppleIdentity] = []
+        self._apple_service: AppleService | None = None
+        self._ios_runner = BackgroundRunner(self)
+        self._ios_runner.finished.connect(self._on_backup_done)
+        self._ios_runner.failed.connect(self._on_backup_failed)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 28, 32, 28)
         layout.setSpacing(12)
@@ -144,7 +152,17 @@ class DevicePanel(QWidget):
         layout.addWidget(self.android_hint)
 
         # ---- Apple devices (iOS, read-only)
-        layout.addWidget(caps_label("Apple devices · iOS (read-only)"))
+        ios_head = QHBoxLayout()
+        ios_head.addWidget(caps_label("Apple devices · iOS (read-only)"))
+        ios_head.addStretch(1)
+        self.ios_backup_button = QPushButton("Back up iPhone…")
+        self.ios_backup_button.setToolTip(
+            "Official iTunes-style backup to this PC (reads data off the device; changes nothing)"
+        )
+        self.ios_backup_button.setEnabled(False)
+        self.ios_backup_button.clicked.connect(self.backup_selected)
+        ios_head.addWidget(self.ios_backup_button)
+        layout.addLayout(ios_head)
         self.ios_table = _make_table(IOS_COLUMNS)
         self.ios_table.setMaximumHeight(130)
         layout.addWidget(self.ios_table)
@@ -153,6 +171,10 @@ class DevicePanel(QWidget):
         self.ios_hint.setWordWrap(True)
         self.ios_hint.setOpenExternalLinks(True)
         layout.addWidget(self.ios_hint)
+        self.ios_backup_status = QLabel()
+        self.ios_backup_status.setObjectName("PageSubtitle")
+        self.ios_backup_status.setWordWrap(True)
+        layout.addWidget(self.ios_backup_status)
 
         # ---- USB bus
         usb_head = QHBoxLayout()
@@ -201,6 +223,41 @@ class DevicePanel(QWidget):
         else:
             self.tools_badge.update_badge("PLATFORM-TOOLS · NOT FOUND", "warning")
         self._render_android()
+
+    def set_apple_service(self, service: AppleService) -> None:
+        """Provide the iOS service so backups can run."""
+        self._apple_service = service
+
+    def _selected_ios(self) -> AppleIdentity | None:
+        rows = self.ios_table.selectionModel().selectedRows()
+        row = rows[0].row() if rows else 0
+        return self._apple[row] if 0 <= row < len(self._apple) else None
+
+    def backup_selected(self) -> None:
+        """Run an official read-only backup of the selected iPhone to a chosen folder."""
+        identity = self._selected_ios()
+        if identity is None or self._apple_service is None:
+            return
+        folder = QFileDialog.getExistingDirectory(self, "Choose a folder for the iPhone backup")
+        if not folder:
+            return
+        service, udid = self._apple_service, identity.udid
+        dest = Path(folder)
+        if self._ios_runner.submit(lambda: service.run_backup(udid, dest)):
+            self.ios_backup_button.setEnabled(False)
+            self.ios_backup_status.setText(
+                f"Backing up {identity.display_name} to {folder} — this can take a while…"
+            )
+
+    def _on_backup_done(self, result: object) -> None:
+        if isinstance(result, tuple) and len(result) == 2:
+            _ok, message = result
+            self.ios_backup_status.setText(str(message))
+        self._render_ios()
+
+    def _on_backup_failed(self, message: str) -> None:
+        self.ios_backup_status.setText(f"Backup failed: {message}")
+        self._render_ios()
 
     def update_scan(self, outcome: RefreshOutcome) -> None:
         """Show a new refresh result."""
@@ -293,12 +350,19 @@ class DevicePanel(QWidget):
                 ident.product_type or "—",
                 ident.os_summary or "—",
                 battery,
-                ident.cpu_architecture or "—",
+                ident.storage_summary or "—",
                 ident.masked_udid,
             ]
             for col, value in enumerate(values):
                 self.ios_table.setItem(row, col, QTableWidgetItem(value))
         self.ios_table.setVisible(bool(apple))
+        can_backup = (
+            bool(apple)
+            and self._apple_service is not None
+            and self._apple_service.backup_available
+            and not self._ios_runner.busy
+        )
+        self.ios_backup_button.setEnabled(can_backup)
         errors = [i.error for i in apple if i.error]
         if apple and errors:
             self.ios_hint.setText("⚠  " + errors[0] + "  Unlock the iPhone and tap Trust.")

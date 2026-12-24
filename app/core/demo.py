@@ -64,6 +64,7 @@ _IDEVICE_INFO = "\n".join(
     }.items()
 )
 _IDEVICE_BATTERY = "BatteryCurrentCapacity: 82\nBatteryIsCharging: false\n"
+_IDEVICE_DISK = "TotalDiskCapacity: 128000000000\nTotalDataAvailable: 52000000000\n"
 
 _FASTBOOT_DEVICES = "DEMOFB000001\tfastboot\n"
 _GETVAR = (
@@ -137,6 +138,8 @@ def demo_runner(args: Sequence[str], timeout: float) -> subprocess.CompletedProc
         stdout = DEMO_UDID + "\n"
     elif tool == "ideviceinfo" and rest[-2:] == ["-q", "com.apple.mobile.battery"]:
         stdout = _IDEVICE_BATTERY
+    elif tool == "ideviceinfo" and rest[-2:] == ["-q", "com.apple.disk_usage"]:
+        stdout = _IDEVICE_DISK
     elif tool == "ideviceinfo" and rest[:2] == ["-u", DEMO_UDID]:
         stdout = _IDEVICE_INFO
     else:

@@ -6,6 +6,15 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-25
+
+### Added
+- **iOS storage** (free / total) shown in the Device Manager iOS section, read via
+  `ideviceinfo -q com.apple.disk_usage` (read-only).
+- **iOS backup** (3uTools/iTunes-style): a "Back up iPhone…" button runs
+  `idevicebackup2 backup --full` to a folder you choose. It **reads data off the device only**
+  and changes nothing on it. Enabled when libimobiledevice's `idevicebackup2` is installed.
+
 ## [0.12.1] - 2026-12-25
 
 ### Fixed

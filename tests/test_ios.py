@@ -11,6 +11,7 @@ from app.communication.ios_manager import (
     IosToolError,
     marketing_name,
     parse_battery,
+    parse_disk_usage,
     parse_ideviceinfo,
     validate_udid,
 )
@@ -106,6 +107,64 @@ def test_read_identity_reports_error_when_locked() -> None:
     assert len(identities) == 1
     assert identities[0].error is not None
     assert identities[0].product_type is None
+
+
+def test_parse_disk_usage() -> None:
+    assert parse_disk_usage(
+        "TotalDiskCapacity: 128000000000\nTotalDataAvailable: 52000000000\n"
+    ) == (
+        128000000000,
+        52000000000,
+    )
+    assert parse_disk_usage("nothing") == (None, None)
+
+
+def test_poll_reads_storage() -> None:
+    service = _service(
+        {
+            ("idevice_id", "-l"): (0, UDID + "\n", ""),
+            ("ideviceinfo", "-u", UDID): (0, INFO, ""),
+            ("ideviceinfo", "-u", UDID, "-q", "com.apple.mobile.battery"): (0, BATTERY, ""),
+            ("ideviceinfo", "-u", UDID, "-q", "com.apple.disk_usage"): (
+                0,
+                "TotalDiskCapacity: 128000000000\nTotalDataAvailable: 52000000000\n",
+                "",
+            ),
+        }
+    )
+    ios = service.poll()[0]
+    assert ios.total_bytes == 128000000000
+    assert ios.storage_summary == "52 / 128 GB free"
+
+
+def test_backup_command_and_run(tmp_path) -> None:  # type: ignore[no-untyped-def]
+    from pathlib import Path
+
+    from tests.conftest import FakeRunner
+
+    tools = {**TOOLS, "idevicebackup2": Path("x/idevicebackup2")}
+    dest = tmp_path / "iphone"
+    runner = FakeRunner(
+        {
+            ("idevicebackup2", "-u", UDID, "backup", "--full", str(dest)): (
+                0,
+                "Backup Successful.",
+                "",
+            )
+        }
+    )
+    service = AppleService(tools, runner=runner)
+    assert service.backup_available
+    assert service.backup_command(UDID, dest)[3:] == ["backup", "--full", str(dest)]
+    ok, message = service.run_backup(UDID, dest)
+    assert ok and "completed" in message
+
+
+def test_backup_unavailable_without_tool() -> None:
+    service = AppleService(TOOLS, runner=None)  # no idevicebackup2
+    assert not service.backup_available
+    with pytest.raises(IosToolError):
+        service.backup_command(UDID, __import__("pathlib").Path("x"))
 
 
 def test_battery_failure_does_not_block_identification() -> None:

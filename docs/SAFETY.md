@@ -36,6 +36,8 @@ These capabilities are out of scope permanently. Pull requests adding them will 
 | idevice_id (iOS) | `-l` | None (read-only): list attached UDIDs |
 | ideviceinfo (iOS) | `-u <udid>`, `-q com.apple.mobile.battery` | None (read-only): lockdown identity and battery |
 | adb | `-s <serial> logcat -v threadtime` | None (read-only): stream the log buffer |
+| ideviceinfo (iOS) | `-u <udid> -q com.apple.disk_usage` | None (read-only): storage total/free |
+| idevicebackup2 (iOS) | `-u <udid> backup --full <dir>` | Reads data off the device to the PC; never writes to or modifies the device |
 | scrcpy | `--serial <serial>` (external process) | Mirrors/controls the screen over the authorised ADB channel; installs/flashes nothing |
 
 iOS identification uses only the read-only libimobiledevice subcommands above. DroidWerk never

@@ -46,6 +46,7 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 | Authorisation states with guidance (unauthorized, offline, recovery, no permissions) | ✅ Done |
 | Fastboot / fastbootd identification: product, bootloader version, lock state, slot | ✅ Done (read-only) |
 | iOS identification: name, model, iOS version, build, CPU and battery via libimobiledevice | ✅ Done (read-only) |
+| iOS storage and official backup (idevicebackup2) to a chosen folder | ✅ Done (reads device only) |
 | Battery health: level, status, health, temperature, voltage from `dumpsys battery` | ✅ Done (read-only) |
 | Live Device: scrcpy screen mirror (view-only / record) and a live logcat viewer with filters | ✅ Done (read-only) |
 | Official Pixel firmware download: terms-gated, from `dl.google.com`, SHA-256 verified into the library | ✅ Done (download only) |
