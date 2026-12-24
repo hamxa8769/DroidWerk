@@ -74,8 +74,9 @@ Each phase ends with passing tests, updated documentation and a review before th
 - [x] Live Device page: scrcpy screen mirror and a live logcat viewer, both read-only (v0.10.0)
 - [x] Find and download official Pixel firmware (factory / full OTA), terms-gated, SHA-256 verified (v0.11.0)
 - [ ] Extend guided firmware download beyond Pixel where an official source exists
-- [ ] Guided flash: plain-language data-loss outcome, downgrade and battery guards, typed confirmation
-- [ ] Automatic safety backup (restore image for the exact current build) before any flash
+- [x] Guided flash workflow: data-loss outcome, downgrade and battery guards, typed confirmation (v0.12.0)
+- [x] Automatic pre-flash safety backup (restore point + matching restore image check) (v0.12.0)
+- [ ] Enable live OTA sideload / factory-image flashing — only after real-hardware verification
 - [ ] Verified on a real phone (needs platform-tools on the test machine)
 
 ## v1.0: Production readiness for the supported scope

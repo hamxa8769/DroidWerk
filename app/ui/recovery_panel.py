@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QProgressBar,
@@ -77,9 +78,16 @@ class ConfirmDialog(QDialog):
     """Step 7: shows the plan, data-loss warning and ownership statements."""
 
     def __init__(
-        self, plan: OperationPlan, op: DeviceOperation, battery: str, parent: QWidget | None = None
+        self,
+        plan: OperationPlan,
+        op: DeviceOperation,
+        battery: str,
+        parent: QWidget | None = None,
+        require_model: str | None = None,
+        backup_note: str | None = None,
     ) -> None:
         super().__init__(parent)
+        self._require_model = (require_model or "").strip()
         self.setWindowTitle(f"Confirm: {plan.title}")
         self.setMinimumWidth(640)
         layout = QVBoxLayout(self)
@@ -115,12 +123,26 @@ class ConfirmDialog(QDialog):
         layout.addWidget(loss)
         layout.addWidget(QLabel(f"Battery: {battery}"))
 
+        if backup_note:
+            backup = QLabel(f"🛟  {backup_note}")
+            backup.setWordWrap(True)
+            backup.setObjectName("CardNote")
+            layout.addWidget(backup)
+
         self.boxes: dict[str, QCheckBox] = {}
         for key, text in ATTESTATIONS:
             box = QCheckBox(text)
             box.toggled.connect(self._update)
             self.boxes[key] = box
             layout.addWidget(box)
+
+        self.model_field: QLineEdit | None = None
+        if self._require_model:
+            layout.addWidget(caps_label(f"Type the device model to confirm: {self._require_model}"))
+            self.model_field = QLineEdit()
+            self.model_field.setPlaceholderText(self._require_model)
+            self.model_field.textChanged.connect(self._update)
+            layout.addWidget(self.model_field)
 
         self.failed = any(
             c.state is StepState.FAILED
@@ -148,6 +170,9 @@ class ConfirmDialog(QDialog):
 
     def _update(self) -> None:
         ok = not self.failed and self.boxes["owner"].isChecked()
+        if self._require_model and self.model_field is not None:
+            typed = self.model_field.text().strip().lower()
+            ok = ok and typed == self._require_model.lower()
         self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(ok)
 
 
@@ -331,11 +356,41 @@ class RecoveryPanel(QWidget):
         manager = self._ctx.operation_manager
         plan = manager.plan(op, self.build_context({"owner": True, "backup": True}))
         battery = check_battery(self.selected_identity(), self._ctx.device_manager.android)
-        dialog = ConfirmDialog(plan, op, battery.detail, self)
+        require_model, backup_note = self._prepare_flash_safety(op)
+        dialog = ConfirmDialog(
+            plan, op, battery.detail, self, require_model=require_model, backup_note=backup_note
+        )
         if dialog.exec() != QDialog.DialogCode.Accepted:
             self._set_result("Not confirmed: nothing was run.", "muted")
             return
         self.run_operation(op, self.build_context(dialog.attestations()))
+
+    def _prepare_flash_safety(self, op: DeviceOperation) -> tuple[str | None, str | None]:
+        """For a flash plan, capture a restore point and describe the safety backup.
+
+        Returns ``(require_model, backup_note)`` — the model to type to confirm, and a note on
+        the restore point and whether a matching restore image is in the library.
+        """
+        identity = self.selected_identity()
+        if not op.needs_firmware or identity is None:
+            return None, None
+        try:
+            point, _path = self._ctx.restore_points.capture(identity)
+        except OSError as exc:
+            return identity.model, f"Could not save a restore point: {exc}"
+        records = self._ctx.firmware_manager.library()
+        restore_image = self._ctx.restore_points.restore_image_in_library(identity, records)
+        if restore_image is not None:
+            image_note = (
+                f"restore image in library: {restore_image.manufacturer} {restore_image.version}"
+            )
+        else:
+            image_note = (
+                "no matching restore image in the library yet — download the current build first "
+                "(Firmware Manager) so you can return to it"
+            )
+        note = f"Safety backup: restore point saved ({point.summary()}); {image_note}."
+        return identity.model, note
 
     def run_operation(self, op: DeviceOperation, ctx: OperationContext) -> bool:
         """Run an already-confirmed operation on a worker thread."""

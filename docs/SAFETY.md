@@ -75,6 +75,13 @@ and OTA sideloading exist only as **dry-run plans**.
 - Every download is checked against the SHA-256 Google publishes; a mismatch deletes the file and nothing is added to the library.
 - This feature finds and downloads firmware only. Flashing is still not implemented (dry-run plans only).
 
+## Flash safety (v0.12)
+
+- Live flashing stays **disabled** (dry-run plans only) until it is verified on real hardware. The plan still runs every check and shows the exact official commands.
+- Before a flash plan is confirmed, a **restore point** is saved: the device's exact current build (fingerprint, build id, bootloader, slot), with no serial. DroidWerk also checks whether the matching restore image for that build is already in the library.
+- A full partition backup needs root or an unlocked bootloader, which DroidWerk does not do; the restore point plus a matching factory image is the safe stand-in.
+- Confirming a flash requires typing the device model, on top of the data-loss warning, the ≥50 % battery check, the no-downgrade rule, and the ownership/backup attestations.
+
 ## Engineering rules
 
 1. Identify the device, verify the connection and validate compatibility before any action.
