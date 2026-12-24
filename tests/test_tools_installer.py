@@ -64,8 +64,8 @@ class FakeHttp:
     def get_json(self, url: str, headers: dict[str, str]) -> object:  # pragma: no cover
         raise AssertionError("not used")
 
-    def get_text(self, url: str, headers: dict[str, str]) -> str:
-        return self._manifest
+    def get_text(self, url: str, headers: dict[str, str]) -> str:  # pragma: no cover
+        raise AssertionError("manifest is fetched via manifest_fetch, not get_text")
 
     def download(
         self,
@@ -98,8 +98,11 @@ def test_parse_manifest_no_build_for_host() -> None:
 def test_install_verifies_and_extracts(tmp_path: Path) -> None:
     src = tmp_path / "pt.zip"
     sha1, size = _make_zip(src)
-    http = FakeHttp(_manifest("pt.zip", sha1, size), src)
-    installer = ToolsInstaller(tmp_path / "data", http=http, host_os=HOST)
+    manifest = _manifest("pt.zip", sha1, size)
+    http = FakeHttp(manifest, src)
+    installer = ToolsInstaller(
+        tmp_path / "data", http=http, host_os=HOST, manifest_fetch=lambda _u: manifest
+    )
     out = installer.install()
     assert out == tmp_path / "data" / "platform-tools"
     assert (out / "adb.exe").read_bytes() == b"fake-adb"
@@ -110,8 +113,11 @@ def test_install_verifies_and_extracts(tmp_path: Path) -> None:
 def test_install_rejects_bad_sha1(tmp_path: Path) -> None:
     src = tmp_path / "pt.zip"
     _sha1, size = _make_zip(src)
-    http = FakeHttp(_manifest("pt.zip", "b" * 40, size), src)
-    installer = ToolsInstaller(tmp_path / "data", http=http, host_os=HOST)
+    manifest = _manifest("pt.zip", "b" * 40, size)
+    http = FakeHttp(manifest, src)
+    installer = ToolsInstaller(
+        tmp_path / "data", http=http, host_os=HOST, manifest_fetch=lambda _u: manifest
+    )
     with pytest.raises(ToolsInstallError, match="SHA-1"):
         installer.install()
     assert not (tmp_path / "data" / "platform-tools").exists()
@@ -121,10 +127,28 @@ def test_install_rejects_bad_sha1(tmp_path: Path) -> None:
 def test_install_rejects_wrong_size(tmp_path: Path) -> None:
     src = tmp_path / "pt.zip"
     sha1, size = _make_zip(src)
-    http = FakeHttp(_manifest("pt.zip", sha1, size + 999), src)
-    installer = ToolsInstaller(tmp_path / "data", http=http, host_os=HOST)
+    manifest = _manifest("pt.zip", sha1, size + 999)
+    http = FakeHttp(manifest, src)
+    installer = ToolsInstaller(
+        tmp_path / "data", http=http, host_os=HOST, manifest_fetch=lambda _u: manifest
+    )
     with pytest.raises(ToolsInstallError, match="size"):
         installer.install()
+
+
+def test_latest_stable_handles_large_manifest(tmp_path: Path) -> None:
+    # Regression: the real manifest is ~450 KB; a small-body fetch truncated it and broke parsing.
+    sha1, size = _make_zip(tmp_path / "pt.zip")
+    filler = "<!-- " + ("x" * 200_000) + " -->"
+    # Insert the filler inside the root so the XML stays valid (declaration must stay first).
+    big_manifest = _manifest("pt.zip", sha1, size).replace(
+        "xmlns:sdk='x'>", "xmlns:sdk='x'>" + filler, 1
+    )
+    assert len(big_manifest) > 64_000
+    installer = ToolsInstaller(
+        tmp_path / "data", host_os=HOST, manifest_fetch=lambda _u: big_manifest
+    )
+    assert installer.latest_stable().revision == "37.0.3"
 
 
 def test_install_with_explicit_package(tmp_path: Path) -> None:

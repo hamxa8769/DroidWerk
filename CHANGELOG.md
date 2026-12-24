@@ -6,6 +6,14 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-25
+
+### Fixed
+- **Download official tools** no longer fails with "Could not read the Google package list: no
+  element found". The platform-tools manifest (~450 KB) was being fetched through a small-body
+  helper capped at 64 KB, so the XML was truncated and could not be parsed. The manifest is now
+  read in full (`app/core/tools_installer.py`).
+
 ## [0.12.0] - 2026-12-25
 
 ### Added
