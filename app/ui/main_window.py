@@ -287,6 +287,7 @@ class MainWindow(QMainWindow):
         self.dashboard = DashboardPage(ctx)
         self.device_panel = DevicePanel()
         self.device_panel.refresh_requested.connect(self.request_refresh)
+        self.device_panel.set_apple_service(ctx.apple_service)
         self.history_panel = HistoryPanel(ctx)
         self.firmware_panel = FirmwarePanel(ctx)
         self.diagnostics_panel = DiagnosticsPanel(ctx)

@@ -26,7 +26,7 @@ import shutil
 import subprocess
 import sys
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from app.communication.process import CommandRunner, run_command
@@ -112,7 +112,19 @@ class AppleIdentity:
     device_class: str | None = None
     battery_level: int | None = None
     battery_charging: bool | None = None
+    total_bytes: int | None = None
+    free_bytes: int | None = None
     error: str | None = None
+
+    @property
+    def storage_summary(self) -> str | None:
+        """``52 / 128 GB free`` style string, when known."""
+        if self.total_bytes is None:
+            return None
+        gb = 1000**3
+        if self.free_bytes is not None:
+            return f"{self.free_bytes / gb:.0f} / {self.total_bytes / gb:.0f} GB free"
+        return f"{self.total_bytes / gb:.0f} GB"
 
     @property
     def masked_udid(self) -> str:
@@ -165,6 +177,18 @@ def parse_battery(output: str) -> tuple[int | None, bool | None]:
     return level, charging
 
 
+def parse_disk_usage(output: str) -> tuple[int | None, int | None]:
+    """Parse the ``com.apple.disk_usage`` query into ``(total_bytes, free_bytes)``."""
+    values: dict[str, int] = {}
+    for raw in output.splitlines():
+        match = _INFO_LINE.match(raw.rstrip())
+        if match and match["value"].strip().isdigit():
+            values[match["key"]] = int(match["value"].strip())
+    total = values.get("TotalDiskCapacity")
+    free = values.get("TotalDataAvailable") or values.get("AmountDataAvailable")
+    return total, free
+
+
 def identity_from_info(
     udid: str, info: Mapping[str, str], battery: tuple[int | None, bool | None] = (None, None)
 ) -> AppleIdentity:
@@ -193,7 +217,7 @@ def locate_idevice_tools(
     which_fn = which if which is not None else shutil.which
     suffix = ".exe" if sys.platform == "win32" else ""
     found: dict[str, Path] = {}
-    for name in ("idevice_id", "ideviceinfo"):
+    for name in ("idevice_id", "ideviceinfo", "idevicebackup2"):
         exe = name + suffix
         for folder in ((Path(configured),) if configured.strip() else ()) + env_path_dirs:
             candidate = folder / exe
@@ -234,16 +258,50 @@ class AppleService:
         """True when at least ``idevice_id`` and ``ideviceinfo`` were found."""
         return "idevice_id" in self._tools and "ideviceinfo" in self._tools
 
-    def _run(self, tool: str, *args: str) -> subprocess.CompletedProcess[str]:
+    @property
+    def backup_available(self) -> bool:
+        """True when ``idevicebackup2`` (for backups) was found."""
+        return "idevicebackup2" in self._tools
+
+    def _run(
+        self, tool: str, *args: str, timeout: float | None = None
+    ) -> subprocess.CompletedProcess[str]:
         path = self._tools.get(tool)
         if path is None:
             raise IosToolError(f"{tool} is not installed")
         try:
-            return self._runner([str(path), *args], self._timeout)
+            return self._runner([str(path), *args], timeout or self._timeout)
         except FileNotFoundError as exc:
             raise IosToolError(f"{tool} could not be started") from exc
         except subprocess.TimeoutExpired as exc:
             raise IosToolError(f"{tool} did not respond in time") from exc
+
+    def backup_command(self, udid: str, dest: Path) -> list[str]:
+        """The read-only ``idevicebackup2 backup`` command line (serial validated)."""
+        validate_udid(udid)
+        tool = self._tools.get("idevicebackup2")
+        if tool is None:
+            raise IosToolError("idevicebackup2 is not installed")
+        return [str(tool), "-u", udid, "backup", "--full", str(dest)]
+
+    def run_backup(self, udid: str, dest: Path, timeout: float = 3600.0) -> tuple[bool, str]:
+        """Run an official iTunes-style backup to ``dest`` (reads data off the device only).
+
+        This never writes to or modifies the device. Returns ``(ok, message)``.
+        """
+        dest.mkdir(parents=True, exist_ok=True)
+        args = self.backup_command(udid, dest)
+        try:
+            proc = self._runner(args, timeout)
+        except FileNotFoundError as exc:
+            return False, f"idevicebackup2 could not be started: {exc}"
+        except subprocess.TimeoutExpired:
+            return False, "Backup timed out."
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout or "").strip().splitlines()
+            return False, "Backup failed" + (f": {detail[-1]}" if detail else ".")
+        log.info("iOS backup completed", extra={"ctx": {"dest": str(dest)}})
+        return True, f"Backup completed to {dest}."
 
     def list_udids(self) -> list[str]:
         """UDIDs of attached devices from ``idevice_id -l``."""
@@ -278,7 +336,15 @@ class AppleService:
                 battery = parse_battery(bat_proc.stdout)
         except IosToolError:
             pass  # battery is a best-effort read; never fail identification on it
-        return identity_from_info(udid, info, battery)
+        identity = identity_from_info(udid, info, battery)
+        try:
+            disk_proc = self._run("ideviceinfo", "-u", udid, "-q", "com.apple.disk_usage")
+            if disk_proc.returncode == 0:
+                total, free = parse_disk_usage(disk_proc.stdout)
+                identity = replace(identity, total_bytes=total, free_bytes=free)
+        except IosToolError:
+            pass  # storage is a best-effort read too
+        return identity
 
     def poll(self) -> list[AppleIdentity]:
         """List attached iOS devices and read each one. Never raises for a single bad device."""
