@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from app.communication.ios_manager import LIBIMOBILEDEVICE_URL, AppleIdentity
 from app.communication.platform_tools import PLATFORM_TOOLS_URL, PlatformTools
 from app.communication.usb_manager import UsbDevice
 from app.core.android_service import AndroidIdentity
@@ -36,6 +37,7 @@ ANDROID_COLUMNS = [
     "SOURCE",
     "IDENTIFIER",
 ]
+IOS_COLUMNS = ["DEVICE", "MODEL", "iOS", "BATTERY", "ARCHITECTURE", "IDENTIFIER"]
 
 _STATE_COLORS = {
     "device": PALETTE["success"],
@@ -104,6 +106,7 @@ class DevicePanel(QWidget):
         super().__init__(parent)
         self._devices: list[UsbDevice] = []
         self._identities: list[AndroidIdentity] = []
+        self._apple: list[AppleIdentity] = []
         layout = QVBoxLayout(self)
         layout.setContentsMargins(32, 28, 32, 28)
         layout.setSpacing(12)
@@ -139,6 +142,17 @@ class DevicePanel(QWidget):
         self.android_hint.setWordWrap(True)
         self.android_hint.setOpenExternalLinks(True)
         layout.addWidget(self.android_hint)
+
+        # ---- Apple devices (iOS, read-only)
+        layout.addWidget(caps_label("Apple devices · iOS (read-only)"))
+        self.ios_table = _make_table(IOS_COLUMNS)
+        self.ios_table.setMaximumHeight(130)
+        layout.addWidget(self.ios_table)
+        self.ios_hint = QLabel()
+        self.ios_hint.setObjectName("PageSubtitle")
+        self.ios_hint.setWordWrap(True)
+        self.ios_hint.setOpenExternalLinks(True)
+        layout.addWidget(self.ios_hint)
 
         # ---- USB bus
         usb_head = QHBoxLayout()
@@ -198,6 +212,8 @@ class DevicePanel(QWidget):
             self._android_errors = []
             self._tools_missing = True
         self._render_android()
+        self._apple = list(outcome.apple)
+        self._render_ios()
 
         scan = outcome.scan
         confirmed = len(self._identities)
@@ -261,6 +277,40 @@ class DevicePanel(QWidget):
             guidance = [i.guidance for i in identities if i.guidance]
             self.android_hint.setText("⚠  " + guidance[0] if guidance else "")
         self.android_hint.setVisible(bool(self.android_hint.text()))
+
+    def _render_ios(self) -> None:
+        apple = self._apple
+        self.ios_table.setRowCount(len(apple))
+        for row, ident in enumerate(apple):
+            if ident.battery_level is None:
+                battery = "—"
+            else:
+                battery = f"{ident.battery_level}%" + (
+                    " (charging)" if ident.battery_charging else ""
+                )
+            values = [
+                ident.display_name,
+                ident.product_type or "—",
+                ident.os_summary or "—",
+                battery,
+                ident.cpu_architecture or "—",
+                ident.masked_udid,
+            ]
+            for col, value in enumerate(values):
+                self.ios_table.setItem(row, col, QTableWidgetItem(value))
+        self.ios_table.setVisible(bool(apple))
+        errors = [i.error for i in apple if i.error]
+        if apple and errors:
+            self.ios_hint.setText("⚠  " + errors[0] + "  Unlock the iPhone and tap Trust.")
+        elif not apple:
+            self.ios_hint.setText(
+                "No iOS device. Connect an iPhone/iPad and tap Trust. Identification needs "
+                f"<a style='color:{PALETTE['accent']}' href='{LIBIMOBILEDEVICE_URL}'>"
+                "libimobiledevice</a> on PATH."
+            )
+        else:
+            self.ios_hint.setText("")
+        self.ios_hint.setVisible(bool(self.ios_hint.text()))
 
     def _render(self) -> None:
         devices = self.visible_devices()

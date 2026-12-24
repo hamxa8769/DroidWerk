@@ -6,6 +6,22 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-25
+
+### Added
+- **iOS device support (read-only).** DroidWerk now detects Apple devices on the USB bus and,
+  through the libimobiledevice tools, reads their identity (name, model, iOS version, build,
+  CPU) and battery level — all read-only (`app/communication/ios_manager.py`). iPhones/iPads
+  appear in a new "Apple devices · iOS" section of Device Manager and in repair history. The UDID
+  and serial are redacted in logs. Activation Lock / passcode / iCloud bypass are **never**
+  implemented (see SAFETY.md).
+- **Battery health** on Android: `dumpsys battery` is parsed for status, health, temperature,
+  voltage and technology, with an "is concerning" flag for overheating or failing batteries
+  (`BatteryHealth` in `app/communication/adb_manager.py`).
+
+### Changed
+- `build_context` accepts an injectable `apple_service`; demo mode ships a simulated iPhone.
+
 ## [0.8.0] - 2026-12-17
 
 ### Added

@@ -23,7 +23,13 @@ from datetime import UTC, datetime
 from typing import Any, Protocol
 
 from app.communication.process import CommandRunner, run_command
-from app.communication.usb_vendors import ModeHint, VendorInfo, mode_hint_for, vendor_for
+from app.communication.usb_vendors import (
+    ModeHint,
+    VendorInfo,
+    is_apple_vendor,
+    mode_hint_for,
+    vendor_for,
+)
 from app.core.logging_config import SENSITIVE_VALUES, SensitiveValueRegistry, get_logger
 
 log = get_logger("usb")
@@ -89,6 +95,11 @@ class UsbDevice:
         return self.vendor is not None
 
     @property
+    def is_apple_device(self) -> bool:
+        """True when the vendor ID is Apple's (an iPhone, iPad or iPod touch)."""
+        return is_apple_vendor(self.vendor_id)
+
+    @property
     def mode_hint(self) -> ModeHint:
         """Connection mode suggested by Windows device and interface names."""
         return mode_hint_for([self.name, *(i.name for i in self.interfaces)])
@@ -121,6 +132,7 @@ class UsbDevice:
             "vendor_kind": vendor.kind.value if vendor else None,
             "mode_hint": self.mode_hint.value,
             "driver_state": self.driver_state,
+            "is_apple": self.is_apple_device,
             "interfaces": [i.name for i in self.interfaces],
         }
 
@@ -141,6 +153,11 @@ class UsbScanResult:
     def android_devices(self) -> tuple[UsbDevice, ...]:
         """Only devices whose vendor ID is a known Android vendor."""
         return tuple(d for d in self.devices if d.is_android_candidate)
+
+    @property
+    def apple_devices(self) -> tuple[UsbDevice, ...]:
+        """Only Apple (iOS) devices."""
+        return tuple(d for d in self.devices if d.is_apple_device)
 
     @property
     def message(self) -> str:

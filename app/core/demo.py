@@ -12,10 +12,12 @@ from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
+from app.communication.ios_manager import AppleService
 from app.communication.platform_tools import PlatformTools, PlatformToolsLocator, ToolInfo
 from app.communication.usb_manager import MockUsbBackend, UsbDevice, UsbInterface
 
 DEMO_SERIAL = "DEMO0000SERIAL01"
+DEMO_UDID = "deadbeef00000000000000000000000000000001"
 
 _ADB_DEVICES = (
     "List of devices attached\n"
@@ -46,6 +48,22 @@ _GETPROP = "\n".join(
         "ro.serialno": DEMO_SERIAL,  # present on real devices; dropped by the allow-list
     }.items()
 )
+
+_IDEVICE_INFO = "\n".join(
+    f"{k}: {v}"
+    for k, v in {
+        "DeviceName": "Demo iPhone",
+        "ProductType": "iPhone15,2",
+        "ProductVersion": "17.4",
+        "BuildVersion": "21E219",
+        "ModelNumber": "MQ0D3",
+        "HardwareModel": "D73AP",
+        "CPUArchitecture": "arm64e",
+        "DeviceClass": "iPhone",
+        "SerialNumber": "DEMOIOSSERIAL1",  # present on real devices; dropped by the allow-list
+    }.items()
+)
+_IDEVICE_BATTERY = "BatteryCurrentCapacity: 82\nBatteryIsCharging: false\n"
 
 _FASTBOOT_DEVICES = "DEMOFB000001\tfastboot\n"
 _GETVAR = (
@@ -88,6 +106,15 @@ def demo_usb_backend() -> MockUsbBackend:
                 name="Demo USB Receiver",
                 status="OK",
             ),
+            UsbDevice(
+                instance_id=f"USB\\VID_05AC&PID_12A8\\{DEMO_UDID}",
+                vendor_id="05AC",
+                product_id="12A8",
+                name="Demo Apple iPhone",
+                manufacturer="Demo (simulated)",
+                status="OK",
+                interfaces=(UsbInterface("Demo Apple Mobile Device USB"),),
+            ),
         ]
     )
 
@@ -106,9 +133,21 @@ def demo_runner(args: Sequence[str], timeout: float) -> subprocess.CompletedProc
         stdout = _FASTBOOT_DEVICES
     elif tool == "fastboot" and rest[-2:] == ["getvar", "all"]:
         stderr = _GETVAR
+    elif tool == "idevice_id" and rest == ["-l"]:
+        stdout = DEMO_UDID + "\n"
+    elif tool == "ideviceinfo" and rest[-2:] == ["-q", "com.apple.mobile.battery"]:
+        stdout = _IDEVICE_BATTERY
+    elif tool == "ideviceinfo" and rest[:2] == ["-u", DEMO_UDID]:
+        stdout = _IDEVICE_INFO
     else:
         return subprocess.CompletedProcess(list(args), 1, "", "unsupported in demo")
     return subprocess.CompletedProcess(list(args), 0, stdout, stderr)
+
+
+def demo_apple_service() -> AppleService:
+    """An :class:`AppleService` wired to the demo runner (no real iOS tools needed)."""
+    tools = {"idevice_id": Path("demo/idevice_id"), "ideviceinfo": Path("demo/ideviceinfo")}
+    return AppleService(tools, runner=demo_runner)
 
 
 class DemoToolsLocator(PlatformToolsLocator):
@@ -132,6 +171,7 @@ def demo_context_kwargs() -> dict[str, Any]:
         "usb_backend": demo_usb_backend(),
         "tools_locator": DemoToolsLocator(),
         "tool_runner": demo_runner,
+        "apple_service": demo_apple_service(),
     }
 
 

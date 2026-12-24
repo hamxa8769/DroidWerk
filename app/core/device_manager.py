@@ -14,6 +14,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from app.communication.connection_monitor import ConnectionChange, ConnectionMonitor
+from app.communication.ios_manager import AppleIdentity, AppleService
 from app.communication.usb_manager import UsbDevice, UsbScanResult
 from app.communication.usb_vendors import VendorKind
 from app.core.android_service import AndroidIdentity, AndroidPollResult, AndroidService
@@ -34,6 +35,7 @@ class RefreshOutcome:
     recorded: int
     storage_error: str | None = None
     android: AndroidPollResult | None = None
+    apple: tuple[AppleIdentity, ...] = ()
 
     @property
     def identities(self) -> tuple[AndroidIdentity, ...]:
@@ -82,6 +84,22 @@ def device_record_from_identity(identity: AndroidIdentity) -> DeviceRecord:
     )
 
 
+def device_record_from_apple(identity: AppleIdentity) -> DeviceRecord:
+    """Translate a confirmed iOS identity into a history record (no serial/UDID stored)."""
+    from app.communication.ios_manager import marketing_name
+
+    return DeviceRecord(
+        id=None,
+        manufacturer="Apple",
+        model=marketing_name(identity.product_type) or identity.name,
+        chipset=identity.cpu_architecture,
+        android_version=identity.os_summary,
+        build_number=identity.build_version,
+        connection_mode="ios",
+        detected_at=utc_now(),
+    )
+
+
 def _worth_recording(identity: AndroidIdentity) -> bool:
     """Record identities that carry facts, not transient states such as ``unauthorized``."""
     if identity.source == "fastboot":
@@ -97,15 +115,23 @@ class DeviceManager:
         monitor: ConnectionMonitor,
         devices: DeviceRepository,
         android: AndroidService | None = None,
+        apple: AppleService | None = None,
     ) -> None:
         self._monitor = monitor
         self._devices = devices
         self._android = android
+        self._apple = apple
+        self._seen_apple: set[str] = set()
 
     @property
     def android(self) -> AndroidService | None:
         """The active ADB/Fastboot service, if platform-tools were found."""
         return self._android
+
+    @property
+    def apple(self) -> AppleService | None:
+        """The iOS (libimobiledevice) service, if its tools were found."""
+        return self._apple
 
     def set_android_service(self, android: AndroidService | None) -> None:
         """Swap the ADB/Fastboot service (after the platform-tools folder changes)."""
@@ -118,6 +144,7 @@ class DeviceManager:
         """
         scan, change = self._monitor.poll()
         android = self._android.poll() if self._android is not None else None
+        apple = tuple(self._apple.poll()) if self._apple is not None else ()
 
         to_record: list[DeviceRecord] = []
         confirmed_serials = {i.serial for i in (android.identities if android else ())}
@@ -125,6 +152,12 @@ class DeviceManager:
             to_record += [
                 device_record_from_identity(i) for i in android.arrived if _worth_recording(i)
             ]
+        for ios in apple:
+            if ios.error is None and ios.udid not in self._seen_apple:
+                self._seen_apple.add(ios.udid)
+                to_record.append(device_record_from_apple(ios))
+        present_udids = {i.udid for i in apple}
+        self._seen_apple &= present_udids  # forget devices that have been unplugged
         to_record += [
             device_record_from_usb(d)
             for d in change.arrived
@@ -146,4 +179,5 @@ class DeviceManager:
             recorded=recorded,
             storage_error=storage_error,
             android=android,
+            apple=apple,
         )
