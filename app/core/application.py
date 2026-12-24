@@ -12,6 +12,7 @@ from pathlib import Path
 
 import plugins
 from app.communication.connection_monitor import ConnectionMonitor
+from app.communication.ios_manager import AppleService, locate_idevice_tools
 from app.communication.platform_tools import PlatformTools, PlatformToolsLocator
 from app.communication.process import CommandRunner
 from app.communication.usb_manager import UsbBackend, UsbManager, default_backend
@@ -61,6 +62,7 @@ class AppContext:
     usb: UsbManager
     monitor: ConnectionMonitor
     device_manager: DeviceManager
+    apple_service: AppleService
     tools_locator: PlatformToolsLocator
     tools: PlatformTools
     tools_installer: ToolsInstaller
@@ -135,6 +137,7 @@ def build_context(
     tool_runner: CommandRunner | None = None,
     plugins_dir: Path | None = None,
     assets_dir: Path | None = None,
+    apple_service: AppleService | None = None,
 ) -> AppContext:
     """Create directories, logging, database and services.
 
@@ -147,6 +150,7 @@ def build_context(
         tool_runner: Override the process runner for adb/fastboot (tests, demos).
         plugins_dir: Override the plugin folder (tests).
         assets_dir: Where bundled assets live (differs from ``root`` in the packaged app).
+        apple_service: Override the iOS service (tests, demos). Defaults to libimobiledevice.
 
     Raises:
         app.database.database.DatabaseError: if the database cannot be opened.
@@ -182,7 +186,8 @@ def build_context(
     diagnostics_repo = DiagnosticRepository(database)
     locator = tools_locator or PlatformToolsLocator(paths.root)
     tools = locator.locate(settings.platform_tools_dir)
-    device_manager = DeviceManager(monitor, devices, _android_service(tools, tool_runner))
+    apple = apple_service or AppleService(locate_idevice_tools(), runner=tool_runner)
+    device_manager = DeviceManager(monitor, devices, _android_service(tools, tool_runner), apple)
     plugin_repo = PluginRepository(database)
     plugin_manager = PluginManager(plugins_dir or BUNDLED_PLUGINS_DIR, plugin_repo)
     plugin_manager.load_all()
@@ -200,6 +205,7 @@ def build_context(
         usb=usb,
         monitor=monitor,
         device_manager=device_manager,
+        apple_service=apple,
         tools_locator=locator,
         tools=tools,
         tools_installer=ToolsInstaller(paths.data_dir),

@@ -101,7 +101,6 @@ _STATES = "|".join(
 _DEVICE_LINE = re.compile(rf"^(?P<serial>\S+)\s+(?P<state>{_STATES})(?:\s*\([^)]*\))?(?P<rest>.*)$")
 #: Reboot targets accepted by ``adb reboot`` that DroidWerk may use ("" = normal system boot).
 ADB_REBOOT_TARGETS = ("", "recovery", "bootloader", "fastboot")
-_BATTERY_LEVEL = re.compile(r"^\s*level:\s*(\d+)\s*$", re.MULTILINE)
 
 _ATTR_KEY = re.compile(r"^[a-z_]+$")
 _PROP_LINE = re.compile(r"^\[(?P<key>[^\]]+)\]: \[(?P<value>.*)\]$")
@@ -152,6 +151,70 @@ def parse_getprop(output: str, allowed: tuple[str, ...] = IDENTITY_PROPS) -> dic
         if match and match["key"] in allowed_set and match["value"].strip():
             props[match["key"]] = match["value"].strip()
     return props
+
+
+#: ``dumpsys battery`` status and health codes (Android ``BatteryManager``).
+_BATTERY_STATUS = {1: "unknown", 2: "charging", 3: "discharging", 4: "not charging", 5: "full"}
+_BATTERY_HEALTH = {
+    1: "unknown",
+    2: "good",
+    3: "overheat",
+    4: "dead",
+    5: "over voltage",
+    6: "unspecified failure",
+    7: "cold",
+}
+_BATTERY_FIELD = re.compile(r"^\s*(?P<key>[A-Za-z ]+):\s*(?P<value>.+?)\s*$")
+
+
+@dataclass(frozen=True)
+class BatteryHealth:
+    """Battery readings from ``dumpsys battery`` (all fields optional)."""
+
+    level: int | None = None
+    status: str | None = None
+    health: str | None = None
+    temperature_c: float | None = None
+    voltage_mv: int | None = None
+    technology: str | None = None
+    plugged: str | None = None
+
+    @property
+    def is_concerning(self) -> bool:
+        """True when the battery health or temperature warrants attention."""
+        if self.health in ("overheat", "dead", "over voltage", "unspecified failure", "cold"):
+            return True
+        return self.temperature_c is not None and self.temperature_c >= 45.0
+
+
+def parse_battery(output: str) -> BatteryHealth:
+    """Parse ``dumpsys battery`` output into a :class:`BatteryHealth`."""
+    fields: dict[str, str] = {}
+    for raw in output.splitlines():
+        match = _BATTERY_FIELD.match(raw)
+        if match:
+            fields[match["key"].strip().lower()] = match["value"].strip()
+
+    def as_int(key: str) -> int | None:
+        value = fields.get(key, "")
+        return int(value) if value.lstrip("-").isdigit() else None
+
+    status_code, health_code = as_int("status"), as_int("health")
+    temp_raw = as_int("temperature")
+    plugged = None
+    for source in ("ac", "usb", "wireless"):
+        if fields.get(f"{source} powered") == "true":
+            plugged = source
+            break
+    return BatteryHealth(
+        level=as_int("level"),
+        status=_BATTERY_STATUS.get(status_code) if status_code is not None else None,
+        health=_BATTERY_HEALTH.get(health_code) if health_code is not None else None,
+        temperature_c=temp_raw / 10 if temp_raw is not None else None,
+        voltage_mv=as_int("voltage"),
+        technology=fields.get("technology") or None,
+        plugged=plugged,
+    )
 
 
 class AdbManager:
@@ -226,12 +289,16 @@ class AdbManager:
 
     def battery_level(self, serial: str) -> int | None:
         """Battery percentage from ``dumpsys battery``, or ``None`` if not reported."""
+        health = self.battery(serial)
+        return health.level if health else None
+
+    def battery(self, serial: str) -> BatteryHealth | None:
+        """Full battery readings from ``dumpsys battery`` (read-only), or ``None`` on failure."""
         validate_serial(serial)
         proc = self._run("-s", serial, "shell", "dumpsys", "battery")
         if proc.returncode != 0:
             return None
-        match = _BATTERY_LEVEL.search(proc.stdout)
-        return int(match.group(1)) if match else None
+        return parse_battery(proc.stdout)
 
     def reboot(self, serial: str, target: str = "") -> None:
         """Reboot into ``target`` (one of :data:`ADB_REBOOT_TARGETS`).

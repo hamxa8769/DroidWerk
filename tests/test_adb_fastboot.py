@@ -10,6 +10,7 @@ import pytest
 from app.communication.adb_manager import (
     AdbManager,
     AdbState,
+    parse_battery,
     parse_devices,
     parse_getprop,
 )
@@ -189,6 +190,49 @@ def test_fastboot_list_failure(fake_runner) -> None:  # type: ignore[no-untyped-
     runner = fake_runner({("fastboot", "devices"): subprocess.TimeoutExpired("fastboot", 15)})
     with pytest.raises(PlatformToolError, match="did not respond"):
         FastbootManager(FASTBOOT, runner=runner).list_devices()
+
+
+BATTERY_OUTPUT = """\
+Current Battery Service state:
+  AC powered: false
+  USB powered: true
+  Wireless powered: false
+  status: 2
+  health: 3
+  present: true
+  level: 76
+  scale: 100
+  voltage: 4012
+  temperature: 471
+  technology: Li-ion
+"""
+
+
+def test_parse_battery_reads_health_and_temperature() -> None:
+    health = parse_battery(BATTERY_OUTPUT)
+    assert health.level == 76
+    assert health.status == "charging"
+    assert health.health == "overheat"
+    assert health.temperature_c == 47.1
+    assert health.voltage_mv == 4012
+    assert health.technology == "Li-ion"
+    assert health.plugged == "usb"
+    assert health.is_concerning  # overheat and >= 45 C
+
+
+def test_parse_battery_normal_is_not_concerning() -> None:
+    health = parse_battery("  status: 3\n  health: 2\n  level: 80\n  temperature: 300\n")
+    assert health.health == "good" and health.temperature_c == 30.0
+    assert not health.is_concerning
+
+
+def test_adb_battery_uses_dumpsys(fake_runner) -> None:  # type: ignore[no-untyped-def]
+    runner = fake_runner(
+        {("adb", "-s", "R58M123ABCD", "shell", "dumpsys", "battery"): (0, BATTERY_OUTPUT, "")}
+    )
+    manager = AdbManager(ADB, runner=runner)
+    assert manager.battery("R58M123ABCD").level == 76
+    assert manager.battery_level("R58M123ABCD") == 76
 
 
 def test_fastboot_module_has_no_write_commands() -> None:

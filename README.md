@@ -31,7 +31,7 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 
 ## Features
 
-| Area | v0.7 status |
+| Area | Status |
 |---|---|
 | Dark "workshop console" UI with live device hero, console and nine-section navigation | ✅ Done |
 | USB discovery through Windows Plug and Play (read-only, no extra drivers) | ✅ Done |
@@ -45,6 +45,8 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 | ADB identification: model, Android version, SDK, build, security patch, chipset | ✅ Done (read-only) |
 | Authorisation states with guidance (unauthorized, offline, recovery, no permissions) | ✅ Done |
 | Fastboot / fastbootd identification: product, bootloader version, lock state, slot | ✅ Done (read-only) |
+| iOS identification: name, model, iOS version, build, CPU and battery via libimobiledevice | ✅ Done (read-only) |
+| Battery health: level, status, health, temperature, voltage from `dumpsys battery` | ✅ Done (read-only) |
 | USB sightings matched to ADB/Fastboot serials, confirmed history records | ✅ Done |
 | Firmware library: single-pass copy + SHA-256, sidecar `.sha256` and Odin `.tar.md5` verification, cancellable | ✅ Done |
 | Package metadata: Google factory images, AOSP OTA packages, Samsung Odin components | ✅ Done (read-only) |

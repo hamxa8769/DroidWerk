@@ -9,6 +9,8 @@ These capabilities are out of scope permanently. Pull requests adding them will 
 - Factory Reset Protection (FRP) or Google/manufacturer account-verification bypass
 - Screen-lock defeat, credential or password extraction
 - Anti-theft, carrier-lock or activation-lock removal
+- **iOS:** iCloud Activation Lock bypass, passcode / Screen Time removal, "iCloud unlock", or
+  any jailbreak/exploit — the iOS equivalents of the bans above
 - Generating, rewriting, cloning or altering IMEI, MEID or other modem identity
 - Undocumented exploits or authentication bypass of chipset boot modes
 - Disabling manufacturer security checks or silently erasing user data
@@ -31,6 +33,12 @@ These capabilities are out of scope permanently. Pull requests adding them will 
 | adb | `reboot [recovery\|bootloader\|fastboot]` | Reboot only, via the 10-step workflow |
 | fastboot | `devices`, `getvar all` | None (read-only) |
 | fastboot | `reboot [bootloader\|recovery\|fastboot]` | Reboot only, via the 10-step workflow |
+| idevice_id (iOS) | `-l` | None (read-only): list attached UDIDs |
+| ideviceinfo (iOS) | `-u <udid>`, `-q com.apple.mobile.battery` | None (read-only): lockdown identity and battery |
+
+iOS identification uses only the read-only libimobiledevice subcommands above. DroidWerk never
+restores, activates, or pairs-to-wipe an iOS device, and the UDID and serial are redacted in
+logs like Android serials.
 
 A test (`test_fastboot_module_has_no_write_commands`) fails if flash, erase, oem, boot-image,
 update, set_active or format commands appear in the Fastboot manager. Factory-image flashing

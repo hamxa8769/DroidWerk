@@ -55,6 +55,15 @@ _VENDORS: tuple[VendorInfo, ...] = (
 
 ANDROID_VENDORS: dict[str, VendorInfo] = {v.vendor_id: v for v in _VENDORS}
 
+#: Apple's USB vendor ID. iOS devices are handled by a separate read-only path (see
+#: ``app/communication/ios_manager.py``), so this is kept out of the Android vendor table.
+APPLE_VENDOR_ID = "05AC"
+
+
+def is_apple_vendor(vendor_id: str) -> bool:
+    """True when the 4-hex-digit vendor ID is Apple (an iPhone/iPad/iPod)."""
+    return vendor_id.upper() == APPLE_VENDOR_ID
+
 
 class ModeHint(StrEnum):
     """Connection mode suggested by the Windows device name. Not a verified mode."""
