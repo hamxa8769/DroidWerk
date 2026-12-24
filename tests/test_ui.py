@@ -258,6 +258,33 @@ def test_confirm_dialog_blocks_failed_checks(qapp) -> None:  # type: ignore[no-u
     assert not dialog.buttons.button(QDialogButtonBox.StandardButton.Ok).isEnabled()
 
 
+def test_confirm_dialog_requires_typed_model(qapp) -> None:  # type: ignore[no-untyped-def]
+    from PySide6.QtWidgets import QDialogButtonBox
+
+    from app.core.operation_manager import OperationPlan, Step, StepResult, StepState
+    from app.recovery.operations import OtaSideloadPlan
+    from app.ui.recovery_panel import ConfirmDialog
+
+    plan = OperationPlan(
+        "OTA sideload plan (dry run)",
+        "Pixel 7",
+        ("adb sideload ota.zip",),
+        "Keeps data; back up first.",
+        True,
+        (StepResult(Step.IDENTIFY, StepState.PASSED, "ok"),),
+    )
+    dialog = ConfirmDialog(
+        plan, OtaSideloadPlan(), "80 %", require_model="Pixel 7", backup_note="restore point saved"
+    )
+    ok = dialog.buttons.button(QDialogButtonBox.StandardButton.Ok)
+    dialog.boxes["owner"].setChecked(True)
+    assert not ok.isEnabled()  # model not typed yet
+    dialog.model_field.setText("wrong")  # type: ignore[union-attr]
+    assert not ok.isEnabled()
+    dialog.model_field.setText("pixel 7")  # type: ignore[union-attr]
+    assert ok.isEnabled()  # case-insensitive match
+
+
 def test_plugin_panel_lists_and_toggles(window: MainWindow) -> None:
     panel = window.plugin_panel
     assert panel.table.rowCount() == 12

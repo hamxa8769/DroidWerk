@@ -56,6 +56,7 @@ workflows**. Every operation is designed to be verified, logged and reversible w
 | 10-step operation workflow (identify → … → verify result) with dry-run, confirmation and cancellation | ✅ Done |
 | Reboot to system / recovery / bootloader / fastbootd, verified by the device reappearing in that mode | ✅ Done |
 | Factory-image and OTA-sideload plans with full checks (dry-run only until verified on hardware) | ✅ Done (plans) |
+| Pre-flash safety backup (restore point + matching restore-image check) and typed confirmation | ✅ Done |
 | Diagnostics: drivers, cables (code 43), authorisation, low-level modes, bootloop, verified boot, modem/SIM | ✅ Done |
 | JSON + HTML diagnostic reports (redacted) and automated recommendations | ✅ Done |
 | Official recovery guides per brand, plus Google/manufacturer account and screen-lock guidance | ✅ Done |

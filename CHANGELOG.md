@@ -6,6 +6,23 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-25
+
+### Added
+- **Automatic pre-flash safety backup (restore point)** (`app/recovery/restore_point.py`).
+  Before a flash plan is confirmed, DroidWerk records the device's exact current build
+  (fingerprint, build id, bootloader, slot) to a JSON restore point — no serial kept — and
+  checks whether the matching restore image for that build is already in the firmware library.
+- **Typed confirmation for flash plans.** The confirmation dialog now requires typing the
+  device model, and shows the safety-backup status, in addition to the existing data-loss
+  warning, battery and ownership/backup checks.
+
+### Notes
+- Live flashing remains **disabled** (dry-run plans only) until it is verified on real
+  hardware, per the roadmap. This change makes the guided workflow and safety backup ready for
+  that step. A full partition backup still needs root or an unlocked bootloader, which
+  DroidWerk does not do; the restore point plus a matching factory image is the safe stand-in.
+
 ## [0.11.0] - 2026-12-25
 
 ### Added

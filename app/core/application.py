@@ -41,6 +41,7 @@ from app.diagnostics.report_generator import ReportGenerator
 from app.diagnostics.service import DiagnosticsService
 from app.firmware.firmware_manager import FirmwareManager
 from app.firmware.pixel_catalog import PixelCatalog
+from app.recovery.restore_point import RestorePointManager
 
 log = get_logger("app")
 
@@ -71,6 +72,7 @@ class AppContext:
     scrcpy: ScrcpyLauncher
     firmware_manager: FirmwareManager
     pixel_catalog: PixelCatalog
+    restore_points: RestorePointManager
     diagnostics_service: DiagnosticsService
     report_generator: ReportGenerator
     operation_manager: OperationManager
@@ -220,6 +222,7 @@ def build_context(
         ),
         firmware_manager=FirmwareManager(paths.firmware_dir, firmware_repo),
         pixel_catalog=PixelCatalog(),
+        restore_points=RestorePointManager(paths.data_dir / "restore-points"),
         diagnostics_service=DiagnosticsService(BootMonitor()),
         report_generator=ReportGenerator(paths.reports_dir, diagnostics_repo),
         operation_manager=OperationManager(operations_repo, lambda: device_manager.android),
