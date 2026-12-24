@@ -6,6 +6,17 @@ All notable changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-25
+
+### Added
+- **Live Device page.** A new page with two read-only live tools for the active device:
+  - **Screen mirror** via scrcpy (`app/communication/scrcpy_manager.py`): DroidWerk locates the
+    scrcpy executable and launches it for the device, with view-only, screen-off and record
+    options. scrcpy is not bundled; it is used over the already-authorised ADB channel.
+  - **Live logcat viewer** (`app/communication/logcat.py`): streams `adb logcat -v threadtime`
+    on a background thread, parses each line, and filters live by level and text, with save to
+    file. Reading only; the process is injected so tests never touch adb.
+
 ## [0.9.0] - 2026-12-25
 
 ### Added

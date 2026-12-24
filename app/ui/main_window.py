@@ -34,6 +34,7 @@ from app.ui.device_panel import DevicePanel
 from app.ui.diagnostics_panel import DiagnosticsPanel
 from app.ui.firmware_panel import FirmwarePanel
 from app.ui.history_panel import HistoryPanel
+from app.ui.live_panel import LivePanel
 from app.ui.plugin_panel import PluginPanel
 from app.ui.recovery_panel import RecoveryPanel
 from app.ui.settings_panel import SettingsPanel
@@ -59,6 +60,7 @@ NAVIGATION = (
     ("firmware", "Firmware Manager", "firmware", "Service"),
     ("recovery", "Flash & Recovery", "flash", "Service"),
     ("diagnostics", "Diagnostics", "diagnostics", "Service"),
+    ("live", "Live Device", "live", "Service"),
     ("tools", "Manufacturer Tools", "tools", "Service"),
     ("history", "Repair History", "history", "Records"),
     ("plugins", "Plugin Manager", "plugins", "System"),
@@ -288,6 +290,7 @@ class MainWindow(QMainWindow):
         self.history_panel = HistoryPanel(ctx)
         self.firmware_panel = FirmwarePanel(ctx)
         self.diagnostics_panel = DiagnosticsPanel(ctx)
+        self.live_panel = LivePanel(ctx)
         self.recovery_panel = RecoveryPanel(ctx)
         self.plugin_panel = PluginPanel(ctx)
         self.tools_panel = ToolsPanel(ctx)
@@ -301,6 +304,7 @@ class MainWindow(QMainWindow):
             "firmware": self.firmware_panel,
             "recovery": self.recovery_panel,
             "diagnostics": self.diagnostics_panel,
+            "live": self.live_panel,
             "tools": self.tools_panel,
             "history": self.history_panel,
             "plugins": self.plugin_panel,
@@ -366,13 +370,16 @@ class MainWindow(QMainWindow):
         refresh.activated.connect(self.request_refresh)
         self._shortcuts = [refresh]
         for index, (key, *_rest) in enumerate(NAVIGATION, start=1):
+            if index > 9:  # Ctrl+1..9 only; Qt has no usable Ctrl+10
+                break
             shortcut = QShortcut(QKeySequence(f"Ctrl+{index}"), self)
             shortcut.activated.connect(lambda k=key: self.show_page(k))
             self._shortcuts.append(shortcut)
         for item_index, key in enumerate(self._nav_keys):
             if key:
                 position = [k for k, *_ in NAVIGATION].index(key) + 1
-                self.nav.item(item_index).setToolTip(f"Ctrl+{position}")
+                if position <= 9:
+                    self.nav.item(item_index).setToolTip(f"Ctrl+{position}")
 
     # ------------------------------------------------------------------ active device
     def _rebuild_device_combo(self, identities: tuple[AndroidIdentity, ...]) -> None:
@@ -412,6 +419,7 @@ class MainWindow(QMainWindow):
         self.firmware_panel.set_active(identity)
         self.recovery_panel.set_active(identity)
         self.tools_panel.set_active(identity)
+        self.live_panel.set_active(identity)
 
     def _run_from_tools(self, op: object, identity: object) -> None:
         """Open Flash & Recovery and start an operation chosen on the Manufacturer Tools page."""

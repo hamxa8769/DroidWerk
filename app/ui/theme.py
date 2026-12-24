@@ -49,6 +49,7 @@ GLYPHS = MappingProxyType(
         "flash": "",  # LightningBolt
         "diagnostics": "",  # Health
         "tools": "",  # Repair
+        "live": "",  # TVMonitor (screen mirror / live)
         "history": "",  # History
         "plugins": "",  # Puzzle
         "settings": "",  # Settings

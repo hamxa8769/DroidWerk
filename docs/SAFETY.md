@@ -35,6 +35,8 @@ These capabilities are out of scope permanently. Pull requests adding them will 
 | fastboot | `reboot [bootloader\|recovery\|fastboot]` | Reboot only, via the 10-step workflow |
 | idevice_id (iOS) | `-l` | None (read-only): list attached UDIDs |
 | ideviceinfo (iOS) | `-u <udid>`, `-q com.apple.mobile.battery` | None (read-only): lockdown identity and battery |
+| adb | `-s <serial> logcat -v threadtime` | None (read-only): stream the log buffer |
+| scrcpy | `--serial <serial>` (external process) | Mirrors/controls the screen over the authorised ADB channel; installs/flashes nothing |
 
 iOS identification uses only the read-only libimobiledevice subcommands above. DroidWerk never
 restores, activates, or pairs-to-wipe an iOS device, and the UDID and serial are redacted in
