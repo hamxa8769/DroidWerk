@@ -18,7 +18,9 @@ from __future__ import annotations
 
 import shutil
 import sys
+import urllib.request
 import xml.etree.ElementTree as ET
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -31,6 +33,11 @@ log = get_logger("tools-installer")
 
 MANIFEST_URL = "https://dl.google.com/android/repository/repository2-3.xml"
 REPO_BASE = "https://dl.google.com/android/repository/"
+#: The manifest is ~450 KB, far larger than a small-body fetch, so it is read whole (with a cap).
+MANIFEST_MAX_BYTES = 8 * 1024 * 1024
+
+#: Fetches the manifest XML. Injected in tests.
+ManifestFetch = Callable[[str], str]
 STABLE_CHANNEL_NAMES = ("stable",)
 
 #: Map ``sys.platform`` to the manifest's ``<host-os>`` value.
@@ -138,6 +145,18 @@ def _archive_for_host(archive: ET.Element, revision: str, host_os: str) -> Tools
     )
 
 
+def _default_manifest_fetch(url: str) -> str:
+    """Read the whole platform-tools manifest over HTTPS (it is far larger than a small body)."""
+    if not url.startswith("https://"):
+        raise ToolsInstallError("Only HTTPS URLs are allowed")
+    request = urllib.request.Request(url, headers={"User-Agent": "DroidWerk"})
+    try:
+        with urllib.request.urlopen(request, timeout=30) as response:
+            return bytes(response.read(MANIFEST_MAX_BYTES)).decode("utf-8", errors="replace")
+    except (OSError, ValueError) as exc:
+        raise ToolsInstallError(f"Could not fetch the Google package list: {exc}") from exc
+
+
 class ToolsInstaller:
     """Download, verify and unpack the official platform-tools into the data folder.
 
@@ -152,10 +171,12 @@ class ToolsInstaller:
         data_dir: Path,
         http: HttpClient | None = None,
         host_os: str = _HOST_OS,
+        manifest_fetch: ManifestFetch | None = None,
     ) -> None:
         self._data_dir = data_dir
         self._http = http or UrllibClient()
         self._host_os = host_os
+        self._manifest_fetch = manifest_fetch or _default_manifest_fetch
 
     @property
     def install_dir(self) -> Path:
@@ -164,10 +185,7 @@ class ToolsInstaller:
 
     def latest_stable(self) -> ToolsPackage:
         """Fetch the manifest and return the newest stable package for this host."""
-        try:
-            xml_text = self._http.get_text(MANIFEST_URL, {"User-Agent": "DroidWerk"})
-        except UpdateError as exc:
-            raise ToolsInstallError(str(exc)) from exc
+        xml_text = self._manifest_fetch(MANIFEST_URL)
         package = parse_manifest(xml_text, self._host_os)
         log.info(
             "Platform-tools package selected",
