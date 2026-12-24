@@ -39,6 +39,7 @@ data/*.db-*
 data/*.pre-restore
 data/backups/
 data/platform-tools/
+data/downloads/
 data/restore-pending.json
 
 # Secrets

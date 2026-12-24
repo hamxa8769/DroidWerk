@@ -9,6 +9,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
+    QComboBox,
     QDialog,
     QDialogButtonBox,
     QFileDialog,
@@ -18,6 +19,7 @@ from PySide6.QtWidgets import (
     QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMessageBox,
     QProgressBar,
     QPushButton,
@@ -34,9 +36,26 @@ from app.database.models import FirmwareRecord, VerificationStatus
 from app.firmware.compatibility import CheckStatus, CompatibilityStatus, check_compatibility
 from app.firmware.firmware_manager import FirmwareError, ImportRequest, ImportResult
 from app.firmware.firmware_parser import FirmwareMetadata, PackageParseError, parse_package
+from app.firmware.pixel_catalog import (
+    TERMS_URL,
+    FirmwareKind,
+    PixelCatalog,
+    PixelCatalogError,
+    PixelImage,
+    TermsNotAcceptedError,
+)
 from app.ui.theme import PALETTE
 from app.ui.widgets import Badge, PageHeader, caps_label
 from app.ui.workers import ProgressRunner
+
+
+def is_pixel(identity: AndroidIdentity | None) -> bool:
+    """True when the device looks like a Google Pixel (brand/manufacturer Google, has codename)."""
+    if identity is None or not identity.codename:
+        return False
+    maker = (identity.manufacturer or identity.brand or "").lower()
+    return maker == "google"
+
 
 COLUMNS = ["MANUFACTURER", "MODEL / DEVICE", "VERSION", "REGION", "STATUS", "SOURCE", "SHA-256"]
 _STATUS_TONE = {
@@ -180,6 +199,113 @@ class ImportDialog(QDialog):
         )
 
 
+class PixelDownloadDialog(QDialog):
+    """Pick an official Pixel build after accepting Google's terms. Fetch runs on open."""
+
+    def __init__(
+        self, catalog: PixelCatalog, identity: AndroidIdentity, parent: QWidget | None = None
+    ) -> None:
+        super().__init__(parent)
+        self._catalog = catalog
+        self._identity = identity
+        self._images: list[PixelImage] = []
+        self.setWindowTitle("Download official Pixel firmware")
+        self.setMinimumWidth(680)
+        layout = QVBoxLayout(self)
+
+        intro = QLabel(
+            f"Official builds for <b>{identity.display_name}</b> "
+            f"(codename <code>{identity.codename}</code>) from Google."
+        )
+        intro.setWordWrap(True)
+        layout.addWidget(intro)
+
+        terms = QLabel(
+            "These come from Google's firmware pages, which require accepting Google's "
+            f"<a style='color:{PALETTE['accent']}' href='{TERMS_URL}'>Terms and Conditions</a>."
+        )
+        terms.setWordWrap(True)
+        terms.setOpenExternalLinks(True)
+        layout.addWidget(terms)
+        self.accept_terms = QCheckBox("I have read and accept Google's Terms and Conditions.")
+        self.accept_terms.toggled.connect(self._update_ok)
+        layout.addWidget(self.accept_terms)
+
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Type"))
+        self.kind = QComboBox()
+        self.kind.addItem("Factory image (clean flash)", FirmwareKind.FACTORY)
+        self.kind.addItem("Full OTA (no data loss, locked bootloader)", FirmwareKind.OTA)
+        row.addWidget(self.kind, 1)
+        self.find_button = QPushButton("Find builds")
+        self.find_button.clicked.connect(self.find_builds)
+        row.addWidget(self.find_button)
+        layout.addLayout(row)
+
+        self.list = QListWidget()
+        self.list.setMinimumHeight(240)
+        self.list.itemSelectionChanged.connect(self._update_ok)
+        layout.addWidget(self.list, 1)
+        self.status = QLabel("Accept the terms, choose a type, then Find builds.")
+        self.status.setObjectName("PageSubtitle")
+        self.status.setWordWrap(True)
+        layout.addWidget(self.status)
+
+        self.buttons = QDialogButtonBox(
+            QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel
+        )
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setText("Download")
+        self.buttons.accepted.connect(self.accept)
+        self.buttons.rejected.connect(self.reject)
+        layout.addWidget(self.buttons)
+        self._update_ok()
+
+    def find_builds(self) -> None:
+        """Fetch and list the matching builds for the chosen type."""
+        if not self.accept_terms.isChecked():
+            self.status.setText("Please accept Google's terms first.")
+            return
+        kind = self.kind.currentData()
+        self.list.clear()
+        self.find_button.setEnabled(False)
+        self.status.setText("Fetching the build list from Google…")
+        from PySide6.QtWidgets import QApplication
+
+        QApplication.setOverrideCursor(Qt.CursorShape.WaitCursor)
+        try:
+            self._images = self._catalog.images_for(self._identity.codename or "", kind, True)
+        except TermsNotAcceptedError:
+            self.status.setText("Please accept Google's terms first.")
+            return
+        except PixelCatalogError as exc:
+            self.status.setText(str(exc))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+            self.find_button.setEnabled(True)
+        current = (self._identity.build_id or "").lower()
+        for image in self._images:
+            label = f"{image.version}  ·  {image.kind.value}"
+            if image.build and image.build.lower() == current:
+                label += "   ·  current build"
+            self.list.addItem(label)
+        self.status.setText(
+            f"{len(self._images)} build(s). Pick one and click Download."
+            if self._images
+            else "No official builds found for this device."
+        )
+        self._update_ok()
+
+    def chosen(self) -> PixelImage | None:
+        """The selected build, if any."""
+        row = self.list.currentRow()
+        return self._images[row] if 0 <= row < len(self._images) else None
+
+    def _update_ok(self) -> None:
+        ok = self.accept_terms.isChecked() and self.chosen() is not None
+        self.buttons.button(QDialogButtonBox.StandardButton.Ok).setEnabled(ok)
+
+
 class FirmwarePanel(QWidget):
     """Firmware library with background import/verify and compatibility checks."""
 
@@ -203,6 +329,9 @@ class FirmwarePanel(QWidget):
             eyebrow="Library",
         )
         self.count_badge = Badge("0 PACKAGES", "muted")
+        self.pixel_button = QPushButton("Pixel firmware…")
+        self.pixel_button.setToolTip("Find and download official Google Pixel firmware")
+        self.pixel_button.clicked.connect(self.open_pixel_download)
         self.import_button = QPushButton("Import package…")
         self.import_button.setProperty("primary", True)
         self.import_button.clicked.connect(self.open_import)
@@ -212,6 +341,7 @@ class FirmwarePanel(QWidget):
         self.search.textChanged.connect(self.reload)
         header.action_row.addWidget(self.search)
         header.action_row.addWidget(self.count_badge)
+        header.action_row.addWidget(self.pixel_button)
         header.action_row.addWidget(self.import_button)
         layout.addWidget(header)
 
@@ -276,8 +406,62 @@ class FirmwarePanel(QWidget):
         """Set the device compared against the selected package."""
         changed = identity != self._active
         self._active = identity
+        self.pixel_button.setEnabled(is_pixel(identity) and not self._runner.busy)
         if changed:
             self._show_selected()
+
+    # ---------------------------------------------------------------- pixel download
+    def open_pixel_download(self) -> None:
+        """Pick an official Pixel build, then download, verify and add it to the library."""
+        if not is_pixel(self._active) or self._active is None:
+            return
+        dialog = PixelDownloadDialog(self._ctx.pixel_catalog, self._active, self)
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+        image = dialog.chosen()
+        if image is None:
+            return
+        self.start_pixel_download(image)
+
+    def start_pixel_download(self, image: PixelImage) -> bool:
+        """Download ``image`` and import it into the library, on a worker thread."""
+        catalog = self._ctx.pixel_catalog
+        downloads = self._ctx.paths.data_dir / "downloads"
+        manager = self._ctx.firmware_manager
+
+        def work(progress: ProgressCallback, cancel: CancelToken) -> object:
+            path = catalog.download(image, downloads, progress, cancel)
+            try:
+                return manager.import_package(
+                    ImportRequest(
+                        path=path,
+                        source=image.url,
+                        expected_sha256=image.sha256,
+                        manufacturer="Google",
+                        model=image.device,
+                        version=image.build or image.version,
+                    ),
+                    progress,
+                    cancel,
+                )
+            finally:
+                path.unlink(missing_ok=True)  # the library keeps its own verified copy
+
+        def done(result: object) -> None:
+            self._runner.finished.disconnect(done)
+            if isinstance(result, ImportResult):
+                self._finish_task(
+                    f"Downloaded and imported #{result.record.id}: {image.device} {image.build}.",
+                    "success",
+                )
+
+        self._runner.finished.connect(done)
+        started = self._runner.submit(work)
+        if started:
+            self._start_task(f"Downloading {image.file_name} from Google (verified SHA-256)…")
+        else:
+            self._runner.finished.disconnect(done)
+        return started
 
     def reload(self) -> None:
         """Re-read the library from the database."""
@@ -327,6 +511,7 @@ class FirmwarePanel(QWidget):
         self.verify_button.setEnabled(has)
         self.remove_button.setEnabled(has)
         self.import_button.setEnabled(not self._runner.busy)
+        self.pixel_button.setEnabled(is_pixel(self._active) and not self._runner.busy)
 
     # ---------------------------------------------------------------- compatibility
     def _show_selected(self) -> None:
