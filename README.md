@@ -228,7 +228,9 @@ Engineering guarantees already enforced in v0.1:
 ## Roadmap
 
 Phase 1 Foundation ✅ → Phase 2 ADB/Fastboot ✅ → Phase 3 Firmware ✅ → Phase 4 Diagnostics and recovery ✅
-→ Phase 5 Plugins ✅ → Phase 6 Polish ✅ → v1.0 after real-hardware verification. Details: [docs/ROADMAP.md](docs/ROADMAP.md).
+→ Phase 5 Plugins ✅ → Phase 6 Polish ✅ → Phase 7 Guided firmware workflow (in progress) → v1.0 after
+real-hardware verification. Details: [docs/ROADMAP.md](docs/ROADMAP.md). Where the project goes next,
+and how it compares with commercial tools: [docs/FEATURE-RESEARCH.md](docs/FEATURE-RESEARCH.md).
 
 ## Contributing
 
